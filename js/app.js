@@ -116,7 +116,6 @@ const Modal = {
         e.preventDefault();
         const data = {};
         $$('#modal-fields [name]').forEach(el => data[el.name] = el.value.trim());
-        if (Object.values(data).some((v, i) => false)) return;
         const required = $$('#modal-fields [required]');
         if (required.some(el => !el.value.trim())) { toast('Please fill in all required fields.', true); return; }
         try {
@@ -135,6 +134,27 @@ const MENUS = {
     housekeeping: [['dashboard', 'Dashboard'], ['rooms', 'My Rooms (Cleaning)'], ['services', 'Service Requests']],
     guest: [['dashboard', 'My Stay'], ['book', 'Book a Room'], ['mybookings', 'My Bookings & Bills']],
     super_admin: [['dashboard', 'Dashboard'], ['tenants', 'Tenants'], ['payments', 'Subscriptions & Payments']]
+};
+
+/* ---------- Row actions (check-in, check-out, mark clean/done) ---------- */
+const RowActions = {
+    async run(action, item, reload) {
+        try {
+            if (action === 'checkin' || action === 'checkout') {
+                const status = action === 'checkin' ? 'CHECKED_IN' : 'CHECKED_OUT';
+                await API.request('PUT', '/bookings/' + item.id + '/', { ...item, status });
+                toast(action === 'checkin' ? 'Guest checked in.' : 'Guest checked out. Bill is ready to print.');
+            } else if (action === 'done') {
+                await API.request('PUT', '/services/' + item.id + '/', { ...item, status: 'DONE' });
+                toast('Service completed.');
+            } else if (action === 'clean') {
+                const cleaning = item.cleaning === 'Clean' ? 'Dirty' : 'Clean';
+                await API.request('PUT', '/rooms/' + item.id + '/', { ...item, cleaning });
+                toast('Room marked ' + cleaning + '.');
+            }
+            reload();
+        } catch (err) { toast(err.message, true); }
+    }
 };
 
 /* ---------- App (logged-in area) ---------- */
@@ -198,8 +218,11 @@ const App = {
 
 /* ---------- Screens (CRUD pages) ---------- */
 const Screens = {
-    /** Shared list renderer: toolbar with search + Add, table with edit/delete */
-    list({ title, columns, path, addLabel, fields, rowKey = 'id', extraActions = null, addable = true, onAdd = null, render = null }) {
+    _items: [],
+    _reload: null,
+
+    /** Shared list renderer: toolbar with search + Add, table with edit/delete/actions */
+    list({ title, columns, path, addLabel, fields, rowKey = 'id', extraActions = null, addable = true, render = null }) {
         const main = $('#app-main');
         main.innerHTML = `
             <div class="app-header"><h1>${title}</h1></div>
@@ -214,6 +237,7 @@ const Screens = {
             try {
                 const res = await API.request('GET', path + (q ? '?q=' + encodeURIComponent(q) : ''));
                 const items = res[Object.keys(res)[0]] || [];
+                this._items = items;
                 const rows = render ? render(items) : items;
                 $('#rows').innerHTML = rows.length ? rows.map(item => `<tr>
                     ${columns.map(c => `<td>${c.cell ? c.cell(item) : esc(item[c.key])}</td>`).join('')}
@@ -223,42 +247,43 @@ const Screens = {
                         <button class="btn btn-danger btn-small" data-del="${item[rowKey]}">Delete</button>
                     </div></td></tr>`).join('')
                     : `<tr><td colspan="${columns.length + 1}" class="empty">No records found.</td></tr>`;
-                this._items = items;
             } catch (err) { toast(err.message, true); }
         };
+        this._reload = () => load($('#search') ? $('#search').value : '');
 
         let timer;
         $('#search').addEventListener('input', e => { clearTimeout(timer); timer = setTimeout(() => load(e.target.value), 250); });
         if (addable && $('#add-btn')) $('#add-btn').onclick = () => {
-            const handler = onAdd || (async data => {
+            Modal.open({ title: 'Add ' + addLabel, fields, onSave: async data => {
                 const res = await API.request('POST', path, data);
-                toast(res.message); load($('#search').value);
-            });
-            Modal.open({ title: 'Add ' + addLabel, fields, onSave: handler });
+                toast(res.message);
+                this._reload();
+            }});
         };
+
+        // One delegated handler per list (re-created on every render, so no stale actions)
         main.onclick = async e => {
-            const edit = e.target.dataset.edit, del = e.target.dataset.del;
-            if (edit && fields) {
-                const item = this._items.find(i => String(i[rowKey]) === edit);
+            const t = e.target;
+            if (t.dataset.edit && fields) {
+                const item = this._items.find(i => String(i[rowKey]) === t.dataset.edit);
                 Modal.open({ title: 'Edit ' + addLabel, fields, values: item, onSave: async data => {
-                    const res = await API.request('PUT', path + edit + '/', data);
-                    toast(res.message); load($('#search').value);
+                    const res = await API.request('PUT', path + t.dataset.edit + '/', data);
+                    toast(res.message);
+                    this._reload();
                 }});
-            }
-            if (del) {
+            } else if (t.dataset.del) {
                 if (!confirm('Delete this record? This cannot be undone.')) return;
                 try {
-                    const res = await API.request('DELETE', path + del + '/');
-                    toast(res.message); load($('#search').value);
+                    const res = await API.request('DELETE', path + t.dataset.del + '/');
+                    toast(res.message);
+                    this._reload();
                 } catch (err) { toast(err.message, true); }
-            }
-            if (e.target.dataset.action) {
-                const item = this._items.find(i => String(i[rowKey]) === e.target.dataset.id);
-                extraActionHandler(e.target.dataset.action, item, () => load($('#search').value));
+            } else if (t.dataset.action) {
+                const item = this._items.find(i => String(i[rowKey]) === t.dataset.id);
+                if (item) RowActions.run(t.dataset.action, item, () => this._reload());
             }
         };
         load();
-        this._reload = load;
     },
 
     rooms(user) {
@@ -294,73 +319,54 @@ const Screens = {
         });
     },
 
-    bookings() {
-        let rooms = [], guests = [];
+    async bookings() {
+        const rooms = (await API.request('GET', '/rooms/')).rooms;
+        const guests = (await API.request('GET', '/guests/')).guests;
         const roomName = id => (rooms.find(r => r.id == id) || {}).number || '—';
         const guestName = id => (guests.find(g => g.id == id) || {}).name || '—';
         const statusColor = s => ({ CONFIRMED: 'blue', CHECKED_IN: 'green', CHECKED_OUT: 'gray', CANCELLED: 'red' }[s] || 'gray');
-        const bookingFields = () => [
-            { name: 'guest_id', label: 'Guest', type: 'select', required: true, options: guests.map(g => ({ value: g.id, label: g.name })) },
-            { name: 'room_id', label: 'Room', type: 'select', required: true, options: rooms.map(r => ({ value: r.id, label: 'Room ' + r.number + ' (' + r.bed_type + ')' })) },
-            { name: 'check_in', label: 'Check-In Date', type: 'date', required: true },
-            { name: 'check_out', label: 'Check-Out Date', type: 'date', required: true }
-        ];
-        const ensureData = async () => {
-            rooms = (await API.request('GET', '/rooms/')).rooms;
-            guests = (await API.request('GET', '/guests/')).guests;
-        };
-        const statusAction = (id, status, label) => `<button class="btn btn-outline btn-small" data-action="${status}" data-id="${id}">${label}</button>`;
-        ensureData().then(() => {
-            this.list({
-                title: 'Bookings & Check-in / Check-out', path: '/bookings/', addLabel: 'Booking',
-                columns: [
-                    { label: 'Guest', cell: b => esc(guestName(b.guest_id)) },
-                    { label: 'Room', cell: b => esc(roomName(b.room_id)) },
-                    { label: 'Check-In', key: 'check_in' }, { label: 'Check-Out', key: 'check_out' },
-                    { label: 'Status', cell: b => pill(b.status.replace('_', ' '), statusColor(b.status)) }
-                ],
-                fields: bookingFields(),
-                extraActions: b => {
-                    if (b.status === 'CONFIRMED') return statusAction(b.id, 'checkin', 'Check-In');
-                    if (b.status === 'CHECKED_IN') return statusAction(b.id, 'checkout', 'Check-Out');
-                    return '';
-                }
-            });
+        this.list({
+            title: 'Bookings & Check-in / Check-out', path: '/bookings/', addLabel: 'Booking',
+            columns: [
+                { label: 'Guest', cell: b => esc(guestName(b.guest_id)) },
+                { label: 'Room', cell: b => esc(roomName(b.room_id)) },
+                { label: 'Check-In', key: 'check_in' }, { label: 'Check-Out', key: 'check_out' },
+                { label: 'Status', cell: b => pill(b.status.replace('_', ' '), statusColor(b.status)) }
+            ],
+            fields: [
+                { name: 'guest_id', label: 'Guest', type: 'select', required: true, options: guests.map(g => ({ value: g.id, label: g.name })) },
+                { name: 'room_id', label: 'Room', type: 'select', required: true, options: rooms.map(r => ({ value: r.id, label: 'Room ' + r.number + ' (' + r.bed_type + ')' })) },
+                { name: 'check_in', label: 'Check-In Date', type: 'date', required: true },
+                { name: 'check_out', label: 'Check-Out Date', type: 'date', required: true }
+            ],
+            extraActions: b => {
+                if (b.status === 'CONFIRMED') return `<button class="btn btn-outline btn-small" data-action="checkin" data-id="${b.id}">Check-In</button>`;
+                if (b.status === 'CHECKED_IN') return `<button class="btn btn-outline btn-small" data-action="checkout" data-id="${b.id}">Check-Out</button>`;
+                return '';
+            }
         });
-        // Attach the check-in / check-out actions once the list is rendered
-        window.extraActionHandler = async (action, b, reload) => {
-            try {
-                const newStatus = action === 'checkin' ? 'CHECKED_IN' : 'CHECKED_OUT';
-                const res = await API.request('PUT', '/bookings/' + b.id + '/', { ...b, status: newStatus });
-                toast(action === 'checkin' ? 'Guest checked in.' : 'Guest checked out. Bill is ready to print.');
-                reload();
-            } catch (err) { toast(err.message, true); }
-        };
     },
 
-    services(user) {
+    async services(user) {
         const isHK = user.role === 'housekeeping';
+        const rooms = (await API.request('GET', '/rooms/')).rooms;
+        const roomNo = id => (rooms.find(r => r.id == id) || {}).number || id;
         this.list({
             title: isHK ? 'Service Requests' : 'Room Service', path: '/services/', addLabel: 'Service Request',
             addable: !isHK,
             columns: [
-                { label: 'Room', cell: s => esc((window._roomsById || {})[s.room_id] || s.room_id) },
+                { label: 'Room', cell: s => esc(roomNo(s.room_id)) },
                 { label: 'Service', key: 'type' }, { label: 'Notes', key: 'notes' },
                 { label: 'Status', cell: s => pill(s.status, s.status === 'DONE' ? 'green' : 'yellow') }
             ],
             fields: [
-                { name: 'room_id', label: 'Room Number', required: true, placeholder: 'Room ID' },
+                { name: 'room_id', label: 'Room', type: 'select', required: true, options: rooms.map(r => ({ value: r.id, label: 'Room ' + r.number })) },
                 { name: 'type', label: 'Service Type', required: true, placeholder: 'e.g. Extra Towels' },
                 { name: 'notes', label: 'Instructions' },
                 { name: 'status', label: 'Status', type: 'select', options: [{ value: 'PENDING', label: 'Pending' }, { value: 'DONE', label: 'Done' }] }
             ],
             extraActions: s => s.status === 'PENDING' ? `<button class="btn btn-outline btn-small" data-action="done" data-id="${s.id}">Mark Done</button>` : ''
         });
-        window.extraActionHandler = async (action, s, reload) => {
-            if (action !== 'done') return;
-            try { await API.request('PUT', '/services/' + s.id + '/', { ...s, status: 'DONE' }); toast('Service completed.'); reload(); }
-            catch (err) { toast(err.message, true); }
-        };
     },
 
     payments() {
@@ -384,8 +390,9 @@ const Screens = {
     reports() {
         const main = $('#app-main');
         main.innerHTML = `<div class="app-header"><h1>Reports</h1>
-            <button class="btn btn-primary no-print" onclick="window.print()">🖨️ Print Report</button></div>
+            <button class="btn btn-primary no-print" id="print-btn">🖨️ Print Report</button></div>
             <div id="print-area" class="panel"><h2>Hotel Summary Report</h2><div id="report-body" class="empty">Loading...</div></div>`;
+        $('#print-btn').onclick = () => window.print();
         Promise.all([API.request('GET', '/dashboard/'), API.request('GET', '/payments/'), API.request('GET', '/bookings/')])
             .then(([d, pay, bk]) => {
                 $('#report-body').outerHTML = `
@@ -400,13 +407,13 @@ const Screens = {
             }).catch(err => toast(err.message, true));
     },
 
-    guestBook(user) {
+    async guestBook(user) {
         const main = $('#app-main');
         main.innerHTML = `<div class="app-header"><h1>Book a Room Online</h1></div>
             <div class="card narrow"><form id="book-form" novalidate>
-            <div class="form-group"><label class="form-label">Room</label><select id="gb-room" class="form-control"><option value="">Loading rooms...</option></select></div>
-            <div class="form-group"><label class="form-label">Check-In</label><input type="date" id="gb-in" class="form-control" required></div>
-            <div class="form-group"><label class="form-label">Check-Out</label><input type="date" id="gb-out" class="form-control" required></div>
+            <div class="form-group"><label class="form-label" for="gb-room">Room</label><select id="gb-room" class="form-control"><option value="">Loading rooms...</option></select></div>
+            <div class="form-group"><label class="form-label" for="gb-in">Check-In</label><input type="date" id="gb-in" class="form-control" required></div>
+            <div class="form-group"><label class="form-label" for="gb-out">Check-Out</label><input type="date" id="gb-out" class="form-control" required></div>
             <button class="btn btn-primary btn-block">Book Now</button></form></div>`;
         API.request('GET', '/rooms/').then(res => {
             $('#gb-room').innerHTML = '<option value="">Select a room</option>' + res.rooms.map(r => `<option value="${r.id}">Room ${esc(r.number)} – ${esc(r.bed_type)} – ${money(r.price)}/night</option>`).join('');
@@ -419,7 +426,7 @@ const Screens = {
             try {
                 const res = await API.request('POST', '/bookings/', { room_id: Number(room_id), guest_id: user.id, check_in, check_out });
                 toast(res.message || 'Booked!');
-                Screens.myBookings(user);
+                this.myBookings(user);
             } catch (err) { toast(err.message, true); }
         };
     },
@@ -429,15 +436,17 @@ const Screens = {
         main.innerHTML = `<div class="app-header"><h1>My Bookings & Bills</h1></div><div class="table-wrap"><table>
             <thead><tr><th>Room</th><th>Check-In</th><th>Check-Out</th><th>Status</th><th>Bill</th></tr></thead>
             <tbody id="my-rows"><tr><td colspan="5" class="empty">Loading...</td></tr></tbody></table></div>`;
-        API.request('GET', '/bookings/').then(async res => {
-            const rooms = (await API.request('GET', '/rooms/')).rooms;
+        Promise.all([API.request('GET', '/bookings/'), API.request('GET', '/rooms/')]).then(([res, rooms]) => {
             const mine = res.bookings.filter(b => b.guest_id == user.id);
             $('#my-rows').innerHTML = mine.length ? mine.map(b => {
-                const room = rooms.find(r => r.id == b.room_id) || {};
+                const room = rooms.rooms.find(r => r.id == b.room_id) || {};
                 return `<tr><td>Room ${esc(room.number || '')}</td><td>${b.check_in}</td><td>${b.check_out}</td>
                 <td>${pill(b.status.replace('_', ' '), 'blue')}</td>
-                <td><button class="btn btn-outline btn-small" onclick="Screens.printBill(${b.id})">Print Bill</button></td></tr>`;
+                <td><button class="btn btn-outline btn-small" data-print="${b.id}">Print Bill</button></td></tr>`;
             }).join('') : '<tr><td colspan="5" class="empty">No bookings yet.</td></tr>';
+            $('#my-rows').onclick = e => {
+                if (e.target.dataset.print) this.printBill(e.target.dataset.print);
+            };
         }).catch(err => toast(err.message, true));
     },
 
@@ -474,7 +483,7 @@ const Screens = {
             $('#t-rows').onclick = async e => {
                 const id = e.target.dataset.toggle;
                 if (!id) return;
-                try { const r = await API.request('POST', '/admin/tenants/toggle/', { id: Number(id) }); toast(r.message); Screens.tenants(); }
+                try { const r = await API.request('POST', '/admin/tenants/toggle/', { id: Number(id) }); toast(r.message); this.tenants(); }
                 catch (err) { toast(err.message, true); }
             };
         }).catch(err => toast(err.message, true));
@@ -493,7 +502,7 @@ const Screens = {
             $('#s-rows').onclick = async e => {
                 const id = e.target.dataset.approve;
                 if (!id) return;
-                try { const r = await API.request('POST', '/admin/subscriptions/approve/', { id: Number(id) }); toast(r.message); Screens.subscriptions(); }
+                try { const r = await API.request('POST', '/admin/subscriptions/approve/', { id: Number(id) }); toast(r.message); this.subscriptions(); }
                 catch (err) { toast(err.message, true); }
             };
         }).catch(err => toast(err.message, true));
@@ -509,8 +518,8 @@ document.addEventListener('DOMContentLoaded', () => {
             e.preventDefault();
             if (el.dataset.route === 'login' || el.dataset.route === 'signup') {
                 $('#public-view').classList.remove('hidden');
-                Router.go(el.dataset.route);
-            } else Router.go(el.dataset.route);
+            }
+            Router.go(el.dataset.route);
         }
         const screen = e.target.closest('#side-menu button');
         if (screen) App.show(screen.dataset.screen);
@@ -535,12 +544,6 @@ document.addEventListener('DOMContentLoaded', () => {
     $('#modal-close').onclick = () => Modal.close();
     $('#modal-cancel').onclick = () => Modal.close();
     $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') Modal.close(); });
-
-    // Preload room names for service screens
-    API.request('GET', '/rooms/').then(r => {
-        window._roomsById = {};
-        r.rooms.forEach(x => window._roomsById[x.id] = x.number);
-    }).catch(() => {});
 
     // Start: show the logged-in app if a session exists, else the public site
     const hash = (location.hash || '#home').slice(1);
