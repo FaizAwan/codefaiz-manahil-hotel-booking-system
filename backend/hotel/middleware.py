@@ -8,7 +8,8 @@ from django.http import JsonResponse
 
 
 class SubscriptionMiddleware:
-    OPEN_PREFIXES = ("/api/auth/", "/api/contact/", "/api/public/", "/admin/", "/static/")
+    # Routes that must stay reachable even when a tenant is blocked
+    OPEN_PREFIXES = ("/api/auth/", "/api/contact/", "/admin/", "/static/")
 
     def __init__(self, get_response):
         self.get_response = get_response
@@ -23,7 +24,8 @@ class SubscriptionMiddleware:
             expired = t.expires_on is not None and t.expires_on < datetime.date.today()
             if t.is_suspended or expired:
                 return JsonResponse(
-                    {"error": "Your subscription is unpaid or expired. Please renew to continue."},
+                    {"error": "Your subscription is unpaid or expired. Please renew to continue.",
+                     "code": "subscription_required"},
                     status=403,
                 )
         return self.get_response(request)

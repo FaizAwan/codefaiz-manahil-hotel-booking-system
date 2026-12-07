@@ -37,7 +37,9 @@ class User(AbstractUser):
 
 
 class Subscription(models.Model):
-    """A monthly payment made by a tenant (online or bank transfer)."""
+    """A monthly payment made by a tenant (online or bank transfer).
+    Online methods become PAID only after a verified gateway callback.
+    Bank transfers become PAID only after super admin approval."""
     METHOD_CHOICES = [("jazzcash", "JazzCash"), ("easypaisa", "EasyPaisa"), ("card", "Card"), ("bank", "Bank Transfer")]
     STATUS_CHOICES = [("PENDING", "Pending"), ("PAID", "Paid"), ("FAILED", "Failed")]
     tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name="subscriptions")
@@ -82,7 +84,7 @@ class Booking(models.Model):
     guest = models.ForeignKey(Guest, on_delete=models.CASCADE, related_name="bookings")
     check_in = models.DateField()
     check_out = models.DateField()
-    # The "stay" as a date range. [check_in, check_out) means the night of check_out is free.
+    # The stay as a date range. [check_in, check_out) means the night of check_out is free.
     stay = DateRangeField(editable=False, null=True)
     status = models.CharField(max_length=12, choices=STATUS_CHOICES, default="CONFIRMED")
     created_at = models.DateTimeField(auto_now_add=True)

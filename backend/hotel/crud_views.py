@@ -7,7 +7,7 @@ import datetime
 import json
 
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Q, Sum
+from django.db.models import Q, Sum
 from django.http import JsonResponse
 from django.views.decorators.http import require_http_methods
 
@@ -15,6 +15,8 @@ from .models import Booking, Guest, Payment, Room, RoomService
 from .permissions import api_login_required, tenant_of
 from .serializers import (booking_dict, guest_dict, payment_dict, require,
                           room_dict, service_dict, to_decimal)
+
+DOUBLE_BOOKING_MSG = "This room is already booked for some of those nights. Please choose other dates or a different room."
 
 
 def _body(request):
@@ -35,6 +37,19 @@ def _search(qs, q, fields):
 
 def _not_found():
     return JsonResponse({"error": "Not found."}, status=404)
+
+
+def _parse_stay(d, existing=None):
+    """Read check_in/check_out from the request, falling back to an existing booking."""
+    ci = d.get("check_in") or (existing.check_in.isoformat() if existing else None)
+    co = d.get("check_out") or (existing.check_out.isoformat() if existing else None)
+    if not ci or not co:
+        raise ValueError("Check-in and check-out dates are required.")
+    check_in = datetime.date.fromisoformat(ci)
+    check_out = datetime.date.fromisoformat(co)
+    if check_out <= check_in:
+        raise ValueError("Check-out must be after check-in.")
+    return check_in, check_out
 
 
 # ---------- Rooms ----------
@@ -73,17 +88,22 @@ def room_detail(request, pk):
         room.delete()
         return JsonResponse({"ok": True, "message": "Room deleted."})
     d = _body(request)
-    # Housekeeping may only change cleaning status
-    if request.user.role == "housekeeping":
-        room.cleaning = d.get("cleaning", room.cleaning)
-    else:
-        room.number = d.get("number", room.number)
-        room.bed_type = d.get("bed_type", room.bed_type)
-        room.capacity = int(d.get("capacity") or room.capacity)
-        if d.get("price"):
-            room.price = to_decimal(d["price"])
-        room.cleaning = d.get("cleaning", room.cleaning)
-    room.save()
+    try:
+        # Housekeeping may only change cleaning status
+        if request.user.role == "housekeeping":
+            room.cleaning = d.get("cleaning", room.cleaning)
+        else:
+            room.number = d.get("number", room.number)
+            room.bed_type = d.get("bed_type", room.bed_type)
+            room.capacity = int(d.get("capacity") or room.capacity)
+            if d.get("price"):
+                room.price = to_decimal(d["price"])
+            room.cleaning = d.get("cleaning", room.cleaning)
+        room.save()
+    except IntegrityError:
+        return JsonResponse({"error": "A room with this number already exists."}, status=400)
+    except ValueError as e:
+        return JsonResponse({"error": str(e)}, status=400)
     return JsonResponse({"ok": True, "item": room_dict(room), "message": "Room updated."})
 
 
@@ -128,21 +148,19 @@ def guest_detail(request, pk):
 def bookings(request):
     t = tenant_of(request)
     if request.method == "GET":
-        qs = Booking.objects.filter(tenant=t)
+        qs = Booking.objects.filter(tenant=t).select_related("room", "guest")
         if request.user.role == "guest":
             qs = qs.filter(guest__email=request.user.email)
         return JsonResponse({"bookings": [booking_dict(b) for b in qs.order_by("-check_in")]})
 
     d = _body(request)
     try:
-        require(d, "room_id", "guest_id", "check_in", "check_out")
-        check_in = datetime.date.fromisoformat(d["check_in"])
-        check_out = datetime.date.fromisoformat(d["check_out"])
-        if check_out <= check_in:
-            raise ValueError("Check-out must be after check-in.")
-        room = Room.objects.get(tenant=t, pk=d["room_id"])          # tenant check
-        guest = Guest.objects.get(tenant=t, pk=d["guest_id"])       # tenant check
+        require(d, "room_id", "guest_id")
+        check_in, check_out = _parse_stay(d)
+        # Transaction + row lock: two simultaneous requests for the same room queue up here.
         with transaction.atomic():
+            room = Room.objects.select_for_update().get(tenant=t, pk=d["room_id"])
+            guest = Guest.objects.get(tenant=t, pk=d["guest_id"])
             booking = Booking.objects.create(tenant=t, room=room, guest=guest,
                                              check_in=check_in, check_out=check_out)
     except (Room.DoesNotExist, Guest.DoesNotExist):
@@ -150,8 +168,8 @@ def bookings(request):
     except ValueError as e:
         return JsonResponse({"error": str(e)}, status=400)
     except IntegrityError:
-        # The PostgreSQL exclusion constraint rejected an overlapping booking
-        return JsonResponse({"error": "This room is already booked for those nights."}, status=409)
+        # The PostgreSQL exclusion constraint is the final safety net
+        return JsonResponse({"error": DOUBLE_BOOKING_MSG}, status=409)
     return JsonResponse({"ok": True, "item": booking_dict(booking), "message": "Room booked!"}, status=201)
 
 
@@ -167,25 +185,21 @@ def booking_detail(request, pk):
         return JsonResponse({"ok": True, "message": "Booking deleted."})
     d = _body(request)
     try:
-        if d.get("check_in"):
-            b.check_in = datetime.date.fromisoformat(d["check_in"])
-        if d.get("check_out"):
-            b.check_out = datetime.date.fromisoformat(d["check_out"])
-        if d.get("room_id"):
-            b.room = Room.objects.get(tenant=t, pk=d["room_id"])
-        if d.get("status") in dict(Booking.STATUS_CHOICES):
-            b.status = d["status"]
-        b.clean()
+        check_in, check_out = _parse_stay(d, existing=b)
         with transaction.atomic():
+            room = Room.objects.select_for_update().get(tenant=t, pk=d.get("room_id") or b.room_id)
+            if d.get("status") in dict(Booking.STATUS_CHOICES):
+                b.status = d["status"]
+            b.room = room
+            b.check_in, b.check_out = check_in, check_out
+            b.clean()
             b.save()  # the exclusion constraint guards against double booking
     except Room.DoesNotExist:
         return JsonResponse({"error": "Room not found."}, status=404)
     except ValueError as e:
         return JsonResponse({"error": str(e)}, status=400)
     except IntegrityError:
-        return JsonResponse({"error": "This room is already booked for those nights."}, status=409)
-    except Exception as e:  # Django ValidationError from clean()
-        return JsonResponse({"error": getattr(e, "messages", [str(e)])[0]}, status=400)
+        return JsonResponse({"error": DOUBLE_BOOKING_MSG}, status=409)
     return JsonResponse({"ok": True, "item": booking_dict(b), "message": "Booking updated."})
 
 
@@ -195,7 +209,7 @@ def booking_detail(request, pk):
 def services(request):
     t = tenant_of(request)
     if request.method == "GET":
-        qs = RoomService.objects.filter(tenant=t)
+        qs = RoomService.objects.filter(tenant=t).select_related("room")
         return JsonResponse({"services": [service_dict(s) for s in qs.order_by("-created_at")]})
     if request.user.role != "receptionist":
         return JsonResponse({"error": "Only the receptionist can create requests."}, status=403)
@@ -265,7 +279,10 @@ def payment_detail(request, pk):
         p.delete()
         return JsonResponse({"ok": True, "message": "Payment deleted."})
     d = _body(request)
-    p.amount = to_decimal(d["amount"]) if d.get("amount") else p.amount
+    try:
+        p.amount = to_decimal(d["amount"]) if d.get("amount") else p.amount
+    except ValueError as e:
+        return JsonResponse({"error": str(e)}, status=400)
     p.method = d.get("method", p.method)
     p.status = d.get("status", p.status)
     p.save()

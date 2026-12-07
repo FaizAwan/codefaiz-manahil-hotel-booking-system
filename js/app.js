@@ -9,7 +9,7 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const money = n => 'PKR ' + Number(n || 0).toLocaleString();
 const pill = (text, color) => `<span class="pill ${color}">${esc(text)}</span>`;
 
-/* ---------- Toast ---------- */
+/* ---------- Toast (aria-live region) ---------- */
 function toast(msg, isError = false) {
     const el = $('#toast');
     el.textContent = msg;
@@ -81,7 +81,7 @@ const Auth = {
         }
     },
     async logout() {
-        try { await API.request('POST', '/auth/logout/'); } catch (_) {}
+        try { await API.request('POST', '/auth/logout/'); } catch (_) { /* ignore: we still clear locally */ }
         Session.clear();
         $('#app-shell').classList.add('hidden');
         $('#public-view').classList.remove('hidden');
@@ -136,20 +136,22 @@ const MENUS = {
     super_admin: [['dashboard', 'Dashboard'], ['tenants', 'Tenants'], ['payments', 'Subscriptions & Payments']]
 };
 
-/* ---------- Row actions (check-in, check-out, mark clean/done) ---------- */
+/* ---------- Row actions (check-in, check-out, mark clean/done) ----------
+   Each action receives the row object directly from the list, so it never
+   depends on a previous render's data. */
 const RowActions = {
     async run(action, item, reload) {
         try {
             if (action === 'checkin' || action === 'checkout') {
                 const status = action === 'checkin' ? 'CHECKED_IN' : 'CHECKED_OUT';
-                await API.request('PUT', '/bookings/' + item.id + '/', { ...item, status });
+                await API.request('PUT', '/bookings/' + item.id + '/', { status });
                 toast(action === 'checkin' ? 'Guest checked in.' : 'Guest checked out. Bill is ready to print.');
             } else if (action === 'done') {
-                await API.request('PUT', '/services/' + item.id + '/', { ...item, status: 'DONE' });
+                await API.request('PUT', '/services/' + item.id + '/', { status: 'DONE' });
                 toast('Service completed.');
             } else if (action === 'clean') {
                 const cleaning = item.cleaning === 'Clean' ? 'Dirty' : 'Clean';
-                await API.request('PUT', '/rooms/' + item.id + '/', { ...item, cleaning });
+                await API.request('PUT', '/rooms/' + item.id + '/', { cleaning });
                 toast('Room marked ' + cleaning + '.');
             }
             reload();
@@ -222,7 +224,7 @@ const Screens = {
     _reload: null,
 
     /** Shared list renderer: toolbar with search + Add, table with edit/delete/actions */
-    list({ title, columns, path, addLabel, fields, rowKey = 'id', extraActions = null, addable = true, render = null }) {
+    list({ title, columns, path, addLabel, fields, rowKey = 'id', extraActions = null, addable = true }) {
         const main = $('#app-main');
         main.innerHTML = `
             <div class="app-header"><h1>${title}</h1></div>
@@ -238,8 +240,7 @@ const Screens = {
                 const res = await API.request('GET', path + (q ? '?q=' + encodeURIComponent(q) : ''));
                 const items = res[Object.keys(res)[0]] || [];
                 this._items = items;
-                const rows = render ? render(items) : items;
-                $('#rows').innerHTML = rows.length ? rows.map(item => `<tr>
+                $('#rows').innerHTML = items.length ? items.map(item => `<tr>
                     ${columns.map(c => `<td>${c.cell ? c.cell(item) : esc(item[c.key])}</td>`).join('')}
                     <td class="no-print"><div class="actions">
                         ${extraActions ? extraActions(item) : ''}
@@ -261,13 +262,14 @@ const Screens = {
             }});
         };
 
-        // One delegated handler per list (re-created on every render, so no stale actions)
+        // One delegated handler per list
         main.onclick = async e => {
             const t = e.target;
             if (t.dataset.edit && fields) {
                 const item = this._items.find(i => String(i[rowKey]) === t.dataset.edit);
+                if (!item) return;
                 Modal.open({ title: 'Edit ' + addLabel, fields, values: item, onSave: async data => {
-                    const res = await API.request('PUT', path + t.dataset.edit + '/', data);
+                    const res = await API.request('PUT', path + item[rowKey] + '/', data);
                     toast(res.message);
                     this._reload();
                 }});
@@ -417,7 +419,7 @@ const Screens = {
             <button class="btn btn-primary btn-block">Book Now</button></form></div>`;
         API.request('GET', '/rooms/').then(res => {
             $('#gb-room').innerHTML = '<option value="">Select a room</option>' + res.rooms.map(r => `<option value="${r.id}">Room ${esc(r.number)} – ${esc(r.bed_type)} – ${money(r.price)}/night</option>`).join('');
-        });
+        }).catch(err => toast(err.message, true));
         $('#book-form').onsubmit = async e => {
             e.preventDefault();
             const room_id = $('#gb-room').value, check_in = $('#gb-in').value, check_out = $('#gb-out').value;
@@ -511,14 +513,11 @@ const Screens = {
 
 /* ---------- Event wiring ---------- */
 document.addEventListener('DOMContentLoaded', () => {
-    // Public navigation (data-route on any element)
+    // Public navigation (data-route on any element) and side menu
     document.addEventListener('click', e => {
         const el = e.target.closest('[data-route]');
         if (el) {
             e.preventDefault();
-            if (el.dataset.route === 'login' || el.dataset.route === 'signup') {
-                $('#public-view').classList.remove('hidden');
-            }
             Router.go(el.dataset.route);
         }
         const screen = e.target.closest('#side-menu button');
