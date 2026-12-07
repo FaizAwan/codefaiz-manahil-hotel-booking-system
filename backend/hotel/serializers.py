@@ -4,7 +4,7 @@ from decimal import Decimal, InvalidOperation
 
 def room_dict(r):
     return {"id": r.id, "number": r.number, "bed_type": r.bed_type, "capacity": r.capacity,
-            "price": float(r.price), "cleaning": r.cleaning}
+            "price": float(r.price), "cleaning": r.cleaning, "status": r.status}
 
 
 def guest_dict(g):

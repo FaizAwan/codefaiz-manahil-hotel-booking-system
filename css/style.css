@@ -22,6 +22,7 @@
 body { background: var(--bg); color: var(--text); line-height: 1.5; }
 .hidden { display: none !important; }
 a { color: inherit; }
+:focus-visible { outline: 3px solid rgba(79, 70, 229, .5); outline-offset: 2px; }
 
 /* ---------- Navbar ---------- */
 .navbar {
@@ -34,8 +35,8 @@ a { color: inherit; }
 .logo span { color: var(--text); }
 .nav-links { display: flex; gap: 1.5rem; align-items: center; }
 .nav-links a { text-decoration: none; color: var(--text); font-weight: 500; transition: color .2s; cursor: pointer; }
-.nav-links a:hover { color: var(--primary); }
-.menu-toggle { display: none; background: none; border: none; font-size: 1.6rem; cursor: pointer; color: var(--text); }
+.nav-links a:hover, .nav-links a.active { color: var(--primary); }
+.menu-toggle { display: none; background: none; border: none; font-size: 1.6rem; cursor: pointer; color: var(--text); min-width: 44px; min-height: 44px; }
 
 /* ---------- Pages ---------- */
 #public-view { padding-top: 84px; min-height: calc(100vh - 200px); }
@@ -44,20 +45,30 @@ a { color: inherit; }
 
 /* ---------- Buttons ---------- */
 .btn {
-    display: inline-block; padding: .75rem 1.4rem; border-radius: .5rem; font-weight: 600;
+    display: inline-flex; align-items: center; justify-content: center; gap: .4rem;
+    padding: .75rem 1.4rem; border-radius: .5rem; font-weight: 600; min-height: 44px;
     cursor: pointer; border: 1.5px solid transparent; text-decoration: none; text-align: center;
     transition: all .2s; font-size: 1rem;
 }
+.btn:disabled { opacity: .6; cursor: not-allowed; transform: none; }
 .btn-primary { background: var(--primary); color: var(--white); }
-.btn-primary:hover { background: var(--primary-hover); transform: translateY(-1px); }
+.btn-primary:hover:not(:disabled) { background: var(--primary-hover); transform: translateY(-1px); }
 .btn-outline { background: transparent; color: var(--primary); border-color: var(--primary); }
-.btn-outline:hover { background: var(--primary); color: var(--white); }
+.btn-outline:hover:not(:disabled) { background: var(--primary); color: var(--white); }
 .btn-danger { background: var(--danger); color: var(--white); }
-.btn-danger:hover { opacity: .9; }
+.btn-danger:hover:not(:disabled) { opacity: .9; }
 .btn-sm { padding: .5rem 1rem; font-size: .9rem; }
 .btn-lg { padding: .95rem 2rem; font-size: 1.05rem; }
 .btn-block { width: 100%; }
-.btn-small { padding: .35rem .7rem; font-size: .8rem; border-radius: .4rem; }
+.btn-small { padding: .35rem .7rem; font-size: .8rem; border-radius: .4rem; min-height: 36px; }
+
+/* Spinner shown inside a busy button */
+.spinner {
+    width: 14px; height: 14px; border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, .5); border-top-color: #fff;
+    display: inline-block; animation: spin .7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
 
 /* ---------- Hero / layout ---------- */
 .hero {
@@ -65,7 +76,7 @@ a { color: inherit; }
     text-align: center; padding: 5rem 5%;
     background: linear-gradient(135deg, #eef2ff 0%, #f8fafc 100%);
 }
-.hero h1 { font-size: 3.2rem; font-weight: 800; margin: 1rem 0; line-height: 1.15; }
+.hero h1 { font-size: clamp(2rem, 5vw, 3.2rem); font-weight: 800; margin: 1rem 0; line-height: 1.15; }
 .hero h1 span { color: var(--primary); }
 .hero p { font-size: 1.2rem; color: var(--muted); max-width: 640px; margin-bottom: 2rem; }
 .hero-btns { display: flex; gap: 1rem; flex-wrap: wrap; justify-content: center; }
@@ -74,7 +85,7 @@ a { color: inherit; }
 .container { max-width: 1200px; margin: 0 auto; padding: 3.5rem 5%; }
 .center { text-align: center; }
 .narrow { max-width: 640px; margin: 0 auto; }
-.section-title { text-align: center; font-size: 2.2rem; margin-bottom: 2.5rem; font-weight: 700; }
+.section-title { text-align: center; font-size: clamp(1.6rem, 3vw, 2.2rem); margin-bottom: 2.5rem; font-weight: 700; }
 .lead { font-size: 1.15rem; line-height: 1.8; margin-bottom: 1.5rem; }
 .muted { color: var(--muted); }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1.5rem; }
@@ -100,7 +111,7 @@ a { color: inherit; }
 .form-label { display: block; margin-bottom: .4rem; font-weight: 500; }
 .form-control {
     width: 100%; padding: .7rem .9rem; border: 1px solid var(--border);
-    border-radius: .5rem; font-size: 1rem; background: var(--white);
+    border-radius: .5rem; font-size: 1rem; background: var(--white); min-height: 44px;
 }
 .form-control:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(79, 70, 229, .15); }
 .form-error { color: var(--danger); font-size: .85rem; margin-top: .3rem; }
@@ -115,8 +126,8 @@ a { color: inherit; }
 .modal-box { background: var(--white); padding: 1.75rem; border-radius: var(--radius); width: 100%; max-width: 480px; max-height: 90vh; overflow-y: auto; }
 .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.2rem; }
 .modal-header h2 { font-size: 1.3rem; }
-.close-btn { background: none; border: none; font-size: 1.6rem; cursor: pointer; color: var(--muted); }
-.modal-actions { display: flex; gap: .75rem; justify-content: flex-end; margin-top: 1rem; }
+.close-btn { background: none; border: none; font-size: 1.6rem; cursor: pointer; color: var(--muted); min-width: 44px; min-height: 44px; }
+.modal-actions { display: flex; gap: .75rem; justify-content: flex-end; margin-top: 1rem; flex-wrap: wrap; }
 
 /* ---------- Toast ---------- */
 .toast { position: fixed; bottom: 20px; right: 20px; background: var(--text); color: var(--white); padding: .9rem 1.3rem; border-radius: .5rem; font-weight: 500; z-index: 3000; box-shadow: var(--shadow); max-width: 340px; }
@@ -129,7 +140,7 @@ a { color: inherit; }
 .side-logo span { color: #a5b4fc; }
 .side-user { color: #94a3b8; font-size: .85rem; padding: 0 .5rem 1rem; border-bottom: 1px solid #334155; margin-bottom: 1rem; word-break: break-all; }
 #side-menu { display: flex; flex-direction: column; gap: .3rem; flex: 1; }
-#side-menu button { background: none; border: none; color: #cbd5e1; text-align: left; padding: .7rem .9rem; border-radius: .5rem; cursor: pointer; font-size: .97rem; }
+#side-menu button { background: none; border: none; color: #cbd5e1; text-align: left; padding: .7rem .9rem; border-radius: .5rem; cursor: pointer; font-size: .97rem; min-height: 44px; }
 #side-menu button:hover, #side-menu button.active { background: #334155; color: var(--white); }
 .side-logout { color: var(--white); border-color: #475569; margin-top: 1rem; }
 .side-logout:hover { background: #475569; color: var(--white); }
@@ -164,27 +175,27 @@ tr:last-child td { border-bottom: none; }
 
 .panel { background: var(--white); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.25rem; margin-bottom: 1.5rem; }
 .panel h2 { font-size: 1.1rem; margin-bottom: .8rem; }
-.bar-row { display: flex; align-items: center; gap: .6rem; margin: .45rem 0; font-size: .9rem; }
-.bar-row .bar-label { width: 110px; color: var(--muted); }
-.bar-track { flex: 1; background: #e2e8f0; border-radius: 999px; height: 10px; overflow: hidden; }
-.bar-fill { height: 100%; background: var(--primary); border-radius: 999px; }
 
 .footer { background: var(--text); color: var(--white); padding: 2.5rem 5%; text-align: center; }
 .footer .logo { color: var(--white); margin-bottom: .6rem; display: inline-block; }
 .footer p { opacity: .7; font-size: .9rem; }
 
-/* ---------- Printable report ---------- */
+/* ---------- Printable bill / report ----------
+   #print-area is hidden on screen. When printing, only it is shown. */
 #print-area { display: none; }
 @media print {
     body * { visibility: hidden; }
     #print-area, #print-area * { visibility: visible; }
-    #print-area { display: block; position: absolute; left: 0; top: 0; width: 100%; padding: 1rem; }
+    #print-area { display: block !important; position: absolute; left: 0; top: 0; width: 100%; padding: 1rem; box-shadow: none; border: none; }
     .no-print { display: none !important; }
+    #print-area table { min-width: 0; }
 }
+/* Used by app.js when a bill is about to print */
+#print-area.print-visible { display: block; }
+#app-shell #print-area { display: none; }
 
 /* ---------- Mobile ---------- */
 @media (max-width: 900px) {
-    .hero h1 { font-size: 2.3rem; }
     .menu-toggle { display: block; }
     .nav-links {
         position: absolute; top: 100%; left: 0; width: 100%; background: var(--white);

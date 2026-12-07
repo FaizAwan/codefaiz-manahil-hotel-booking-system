@@ -11,7 +11,8 @@ from django.db.models import Q
 
 
 class Tenant(models.Model):
-    """One hotel / business that subscribes to the platform."""
+    """One hotel / business that subscribes to the platform.
+    expires_on is None until the first payment is confirmed."""
     name = models.CharField(max_length=150)
     email = models.EmailField(unique=True)
     plan = models.CharField(max_length=50, default="Pro")
@@ -52,12 +53,16 @@ class Subscription(models.Model):
 
 
 class Room(models.Model):
+    CLEANING_CHOICES = [("Clean", "Clean"), ("Dirty", "Dirty")]
+    # Room.status tracks occupancy: available, occupied (checked in) or maintenance
+    STATUS_CHOICES = [("available", "Available"), ("occupied", "Occupied"), ("maintenance", "Maintenance")]
     tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name="rooms")
     number = models.CharField(max_length=10)
     bed_type = models.CharField(max_length=30, default="Double Beds")
     capacity = models.PositiveSmallIntegerField(default=2)
     price = models.DecimalField(max_digits=10, decimal_places=2)
-    cleaning = models.CharField(max_length=10, default="Clean", choices=[("Clean", "Clean"), ("Dirty", "Dirty")])
+    cleaning = models.CharField(max_length=10, default="Clean", choices=CLEANING_CHOICES)
+    status = models.CharField(max_length=12, default="available", choices=STATUS_CHOICES)
 
     class Meta:
         unique_together = ("tenant", "number")
@@ -90,6 +95,9 @@ class Booking(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        indexes = [
+            models.Index(fields=["tenant", "check_in"], name="booking_tenant_checkin_idx"),
+        ]
         constraints = [
             # DATABASE-LEVEL RULE: the same room can never have two overlapping stays
             # (ignoring cancelled bookings). PostgreSQL enforces this for every insert/update.
@@ -122,10 +130,12 @@ class RoomService(models.Model):
 
 class Payment(models.Model):
     STATUS_CHOICES = [("PAID", "Paid"), ("PENDING", "Pending")]
+    METHOD_CHOICES = [("Cash", "Cash"), ("Card", "Card"), ("JazzCash", "JazzCash"),
+                      ("EasyPaisa", "EasyPaisa"), ("Bank Transfer", "Bank Transfer")]
     tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name="payments")
     booking = models.ForeignKey(Booking, on_delete=models.CASCADE, related_name="payments")
     amount = models.DecimalField(max_digits=10, decimal_places=2)
-    method = models.CharField(max_length=20, default="Cash")
+    method = models.CharField(max_length=20, default="Cash", choices=METHOD_CHOICES)
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="PAID")
     paid_on = models.DateField()
 

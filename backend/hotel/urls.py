@@ -18,6 +18,7 @@ urlpatterns = [
     path("guests/<int:pk>/", crud_views.guest_detail),
     path("bookings/", crud_views.bookings),
     path("bookings/<int:pk>/", crud_views.booking_detail),
+    path("bookings/<int:pk>/bill/", crud_views.bill),
     path("services/", crud_views.services),
     path("services/<int:pk>/", crud_views.service_detail),
     path("payments/", crud_views.payments),

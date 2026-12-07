@@ -1,6 +1,6 @@
 /* =====================================================
    APP: routing, auth, public site, role dashboards,
-   CRUD screens, search, check-in/out, reports.
+   CRUD screens, search, check-in/out, bills, reports.
    ===================================================== */
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -28,7 +28,7 @@ const Session = {
 
 /* ---------- Public routing (hash based) ---------- */
 const Router = {
-    publicPages: ['home', 'features', 'services', 'about', 'contact', 'login', 'signup'],
+    publicPages: ['home', 'features', 'services', 'about', 'contact', 'login', 'signup', 'subscription'],
     go(route) {
         const page = this.publicPages.includes(route) ? route : 'home';
         $$('.page-section').forEach(s => s.classList.add('hidden'));
@@ -39,6 +39,22 @@ const Router = {
         $('#nav-links').classList.remove('open');
         window.scrollTo(0, 0);
     }
+};
+
+/* Hooks used by api.js when the server says 401 or subscription_required */
+window.__showLoginPage = () => {
+    $('#app-shell').classList.add('hidden');
+    $('#public-view').classList.remove('hidden');
+    $('#public-nav').classList.remove('hidden');
+    $('#site-footer').classList.remove('hidden');
+    Router.go('login');
+};
+window.__showSubscriptionPage = () => {
+    $('#app-shell').classList.add('hidden');
+    $('#public-view').classList.remove('hidden');
+    $('#public-nav').classList.remove('hidden');
+    $('#site-footer').classList.remove('hidden');
+    Router.go('subscription');
 };
 
 /* ---------- Auth ---------- */
@@ -59,16 +75,18 @@ const Auth = {
     },
     async submit(e) {
         e.preventDefault();
+        const btn = $('#auth-submit');
         const email = $('#auth-email').value.trim();
         const password = $('#auth-password').value;
         if (!email || password.length < 6) { toast('Enter a valid email and a password of 6+ characters.', true); return; }
+        Busy.start(btn);
         try {
             if (this.mode === 'signup') {
                 const hotel = $('#auth-hotel').value.trim();
                 if (!hotel) { toast('Please enter your hotel name.', true); return; }
                 const res = await API.request('POST', '/auth/signup/', { hotel, email, password, pay_method: 'card' });
                 toast(res.message);
-                this.setMode('login');
+                Router.go('subscription');
                 return;
             }
             const role = $('#auth-role').value;
@@ -77,25 +95,45 @@ const Auth = {
             toast('Welcome, ' + res.user.name + '!');
             App.start();
         } catch (err) {
+            if (err.code === 'subscription_required') { Router.go('subscription'); return; }
             toast(err.message, true);
+        } finally {
+            Busy.stop(btn);
         }
     },
     async logout() {
         try { await API.request('POST', '/auth/logout/'); } catch (_) { /* ignore: we still clear locally */ }
         Session.clear();
-        $('#app-shell').classList.add('hidden');
-        $('#public-view').classList.remove('hidden');
-        $('#public-nav').classList.remove('hidden');
-        $('#site-footer').classList.remove('hidden');
+        window.__showLoginPage();
+        location.hash = '#home';
         Router.go('home');
     }
 };
 
-/* ---------- Modal (generic CRUD form) ---------- */
+/* ---------- Busy state for buttons (disabled + spinner) ---------- */
+const Busy = {
+    start(btn) {
+        if (!btn) return;
+        btn.dataset.label = btn.textContent;
+        btn.disabled = true;
+        btn.setAttribute('aria-busy', 'true');
+        btn.innerHTML = '<span class="spinner" aria-hidden="true"></span> Please wait...';
+    },
+    stop(btn) {
+        if (!btn) return;
+        btn.disabled = false;
+        btn.removeAttribute('aria-busy');
+        if (btn.dataset.label) btn.textContent = btn.dataset.label;
+    }
+};
+
+/* ---------- Modal (generic CRUD form) with focus trap, Esc and focus return ---------- */
 const Modal = {
     current: null,
+    lastFocus: null,
     open({ title, fields, values = {}, onSave }) {
         this.current = onSave;
+        this.lastFocus = document.activeElement;
         $('#modal-title').textContent = title;
         $('#modal-fields').innerHTML = fields.map(f => {
             const v = values[f.name] ?? '';
@@ -111,17 +149,38 @@ const Modal = {
         $('#modal').classList.remove('hidden');
         setTimeout(() => $('#modal-fields input, #modal-fields select')?.focus(), 50);
     },
-    close() { $('#modal').classList.add('hidden'); this.current = null; },
+    close() {
+        $('#modal').classList.add('hidden');
+        this.current = null;
+        if (this.lastFocus && this.lastFocus.focus) this.lastFocus.focus();
+    },
+    trapKeys(e) {
+        if ($('#modal').classList.contains('hidden')) return;
+        if (e.key === 'Escape') { e.preventDefault(); this.close(); return; }
+        if (e.key !== 'Tab') return;
+        const focusable = $$('#modal button, #modal input, #modal select, #modal textarea')
+            .filter(el => !el.disabled && el.offsetParent !== null);
+        if (!focusable.length) return;
+        const first = focusable[0], last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    },
     async submit(e) {
         e.preventDefault();
+        const saveBtn = $('#modal-save');
         const data = {};
         $$('#modal-fields [name]').forEach(el => data[el.name] = el.value.trim());
         const required = $$('#modal-fields [required]');
         if (required.some(el => !el.value.trim())) { toast('Please fill in all required fields.', true); return; }
+        Busy.start(saveBtn);
         try {
             await this.current(data);
             this.close();
-        } catch (err) { toast(err.message, true); }
+        } catch (err) {
+            toast(err.message, true);
+        } finally {
+            Busy.stop(saveBtn);
+        }
     }
 };
 
@@ -146,6 +205,9 @@ const RowActions = {
                 const status = action === 'checkin' ? 'CHECKED_IN' : 'CHECKED_OUT';
                 await API.request('PUT', '/bookings/' + item.id + '/', { status });
                 toast(action === 'checkin' ? 'Guest checked in.' : 'Guest checked out. Bill is ready to print.');
+            } else if (action === 'bill') {
+                App.printBill(item.id);
+                return;
             } else if (action === 'done') {
                 await API.request('PUT', '/services/' + item.id + '/', { status: 'DONE' });
                 toast('Service completed.');
@@ -215,6 +277,27 @@ const App = {
             <div class="panel"><h2>Welcome, ${esc(user.name)}</h2>
             <p class="muted">Use the menu on the left to manage rooms, bookings, services and bills. Every change is saved instantly without reloading the page.</p></div>`;
         } catch (err) { toast(err.message, true); }
+    },
+    printBill(bookingId) {
+        // Opens the print-only bill for one booking, fetched from the server
+        API.request('GET', '/bookings/' + bookingId + '/bill/').then(res => {
+            const b = res.bill;
+            const area = $('#print-area');
+            area.innerHTML = `
+                <h2>${esc(res.hotel)} – Bill</h2>
+                <p>Guest: <strong>${esc(b.guest)}</strong> · Room ${esc(b.room)}</p>
+                <p>${esc(b.check_in)} to ${esc(b.check_out)} (${b.nights} night${b.nights === 1 ? '' : 's'})</p>
+                <table><tbody>
+                <tr><th>Room charge (${b.nights} × ${money(b.rate)})</th><td>${money(b.room_total)}</td></tr>
+                <tr><th>Services</th><td>${money(b.service_total)}</td></tr>
+                <tr><th>Total</th><td>${money(b.total)}</td></tr>
+                <tr><th>Paid</th><td>${money(b.paid)}</td></tr>
+                <tr><th>Balance due</th><td><strong>${money(b.balance)}</strong></td></tr>
+                </tbody></table>`;
+            area.classList.add('print-visible');
+            window.print();
+            area.classList.remove('print-visible');
+        }).catch(err => toast(err.message, true));
     }
 };
 
@@ -343,8 +426,9 @@ const Screens = {
             ],
             extraActions: b => {
                 if (b.status === 'CONFIRMED') return `<button class="btn btn-outline btn-small" data-action="checkin" data-id="${b.id}">Check-In</button>`;
-                if (b.status === 'CHECKED_IN') return `<button class="btn btn-outline btn-small" data-action="checkout" data-id="${b.id}">Check-Out</button>`;
-                return '';
+                if (b.status === 'CHECKED_IN') return `<button class="btn btn-outline btn-small" data-action="checkout" data-id="${b.id}">Check-Out</button>
+                    <button class="btn btn-outline btn-small" data-action="bill" data-id="${b.id}">Bill</button>`;
+                return `<button class="btn btn-outline btn-small" data-action="bill" data-id="${b.id}">Bill</button>`;
             }
         });
     },
@@ -382,7 +466,9 @@ const Screens = {
             fields: [
                 { name: 'booking_id', label: 'Booking ID', type: 'number', required: true },
                 { name: 'amount', label: 'Amount (PKR)', type: 'number', required: true },
-                { name: 'method', label: 'Method', type: 'select', options: [{ value: 'Cash', label: 'Cash' }, { value: 'Card', label: 'Card' }, { value: 'JazzCash', label: 'JazzCash' }, { value: 'EasyPaisa', label: 'EasyPaisa' }] },
+                { name: 'method', label: 'Method', type: 'select', options: [
+                    { value: 'Cash', label: 'Cash' }, { value: 'Card', label: 'Card' }, { value: 'JazzCash', label: 'JazzCash' },
+                    { value: 'EasyPaisa', label: 'EasyPaisa' }, { value: 'Bank Transfer', label: 'Bank Transfer' }] },
                 { name: 'status', label: 'Status', type: 'select', options: [{ value: 'PAID', label: 'Paid' }, { value: 'PENDING', label: 'Pending' }] },
                 { name: 'date', label: 'Date', type: 'date', required: true }
             ]
@@ -393,7 +479,7 @@ const Screens = {
         const main = $('#app-main');
         main.innerHTML = `<div class="app-header"><h1>Reports</h1>
             <button class="btn btn-primary no-print" id="print-btn">🖨️ Print Report</button></div>
-            <div id="print-area" class="panel"><h2>Hotel Summary Report</h2><div id="report-body" class="empty">Loading...</div></div>`;
+            <div class="panel" id="report-panel"><h2>Hotel Summary Report</h2><div id="report-body" class="empty">Loading...</div></div>`;
         $('#print-btn').onclick = () => window.print();
         Promise.all([API.request('GET', '/dashboard/'), API.request('GET', '/payments/'), API.request('GET', '/bookings/')])
             .then(([d, pay, bk]) => {
@@ -416,20 +502,24 @@ const Screens = {
             <div class="form-group"><label class="form-label" for="gb-room">Room</label><select id="gb-room" class="form-control"><option value="">Loading rooms...</option></select></div>
             <div class="form-group"><label class="form-label" for="gb-in">Check-In</label><input type="date" id="gb-in" class="form-control" required></div>
             <div class="form-group"><label class="form-label" for="gb-out">Check-Out</label><input type="date" id="gb-out" class="form-control" required></div>
-            <button class="btn btn-primary btn-block">Book Now</button></form></div>`;
+            <button class="btn btn-primary btn-block" id="gb-submit">Book Now</button></form></div>`;
         API.request('GET', '/rooms/').then(res => {
             $('#gb-room').innerHTML = '<option value="">Select a room</option>' + res.rooms.map(r => `<option value="${r.id}">Room ${esc(r.number)} – ${esc(r.bed_type)} – ${money(r.price)}/night</option>`).join('');
         }).catch(err => toast(err.message, true));
         $('#book-form').onsubmit = async e => {
             e.preventDefault();
+            const btn = $('#gb-submit');
             const room_id = $('#gb-room').value, check_in = $('#gb-in').value, check_out = $('#gb-out').value;
             if (!room_id || !check_in || !check_out) return toast('Please fill in all fields.', true);
             if (check_out <= check_in) return toast('Check-out must be after check-in.', true);
+            Busy.start(btn);
             try {
-                const res = await API.request('POST', '/bookings/', { room_id: Number(room_id), guest_id: user.id, check_in, check_out });
+                // guest_id is NOT sent: the server resolves the guest from the logged-in user
+                const res = await API.request('POST', '/bookings/', { room_id: Number(room_id), check_in, check_out });
                 toast(res.message || 'Booked!');
                 this.myBookings(user);
             } catch (err) { toast(err.message, true); }
+            finally { Busy.stop(btn); }
         };
     },
 
@@ -439,22 +529,18 @@ const Screens = {
             <thead><tr><th>Room</th><th>Check-In</th><th>Check-Out</th><th>Status</th><th>Bill</th></tr></thead>
             <tbody id="my-rows"><tr><td colspan="5" class="empty">Loading...</td></tr></tbody></table></div>`;
         Promise.all([API.request('GET', '/bookings/'), API.request('GET', '/rooms/')]).then(([res, rooms]) => {
-            const mine = res.bookings.filter(b => b.guest_id == user.id);
-            $('#my-rows').innerHTML = mine.length ? mine.map(b => {
+            // The server already limits a guest to their own bookings, so every row is shown here
+            const list = res.bookings;
+            $('#my-rows').innerHTML = list.length ? list.map(b => {
                 const room = rooms.rooms.find(r => r.id == b.room_id) || {};
-                return `<tr><td>Room ${esc(room.number || '')}</td><td>${b.check_in}</td><td>${b.check_out}</td>
+                return `<tr><td>Room ${esc(room.number || '')}</td><td>${esc(b.check_in)}</td><td>${esc(b.check_out)}</td>
                 <td>${pill(b.status.replace('_', ' '), 'blue')}</td>
                 <td><button class="btn btn-outline btn-small" data-print="${b.id}">Print Bill</button></td></tr>`;
             }).join('') : '<tr><td colspan="5" class="empty">No bookings yet.</td></tr>';
             $('#my-rows').onclick = e => {
-                if (e.target.dataset.print) this.printBill(e.target.dataset.print);
+                if (e.target.dataset.print) App.printBill(e.target.dataset.print);
             };
         }).catch(err => toast(err.message, true));
-    },
-
-    printBill(id) {
-        toast('Opening printable bill for booking #' + id);
-        window.print();
     },
 
     adminDashboard() {
@@ -479,7 +565,7 @@ const Screens = {
             <tbody id="t-rows"></tbody></table></div>`;
         API.request('GET', '/admin/tenants/').then(res => {
             $('#t-rows').innerHTML = res.tenants.map(t => `<tr>
-                <td>${esc(t.name)}</td><td>${esc(t.email)}</td><td>${esc(t.plan)}</td><td>${esc(t.expires)}</td>
+                <td>${esc(t.name)}</td><td>${esc(t.email)}</td><td>${esc(t.plan)}</td><td>${esc(t.expires || '—')}</td>
                 <td>${pill(t.status, t.status === 'ACTIVE' ? 'green' : 'red')}</td>
                 <td><button class="btn btn-outline btn-small" data-toggle="${t.id}">${t.status === 'ACTIVE' ? 'Suspend' : 'Activate'}</button></td></tr>`).join('');
             $('#t-rows').onclick = async e => {
@@ -518,11 +604,14 @@ document.addEventListener('DOMContentLoaded', () => {
         const el = e.target.closest('[data-route]');
         if (el) {
             e.preventDefault();
+            location.hash = '#' + el.dataset.route;
             Router.go(el.dataset.route);
         }
         const screen = e.target.closest('#side-menu button');
         if (screen) App.show(screen.dataset.screen);
     });
+
+    document.addEventListener('keydown', e => Modal.trapKeys(e));
 
     $('#menu-toggle').onclick = () => $('#nav-links').classList.toggle('open');
     $('#auth-form').addEventListener('submit', e => Auth.submit(e));
@@ -530,13 +619,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
     $('#contact-form').addEventListener('submit', async e => {
         e.preventDefault();
+        const btn = e.target.querySelector('button[type="submit"]');
         const body = {
             name: $('#contact-name').value.trim(), email: $('#contact-email').value.trim(),
             subject: $('#contact-subject').value, message: $('#contact-msg').value.trim()
         };
         if (!body.name || !body.email || !body.message) return toast('Please fill in all fields.', true);
+        Busy.start(btn);
         try { const r = await API.request('POST', '/contact/', body); toast(r.message); e.target.reset(); }
         catch (err) { toast(err.message, true); }
+        finally { Busy.stop(btn); }
     });
 
     $('#modal-form').addEventListener('submit', e => Modal.submit(e));

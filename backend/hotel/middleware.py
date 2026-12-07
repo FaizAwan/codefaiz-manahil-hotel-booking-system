@@ -1,6 +1,7 @@
 """
 SubscriptionMiddleware: blocks tenant users whose subscription is unpaid
-or expired. Super admins and public pages are never blocked.
+(expires_on is None), suspended or expired. Super admins and public pages
+are never blocked.
 """
 import datetime
 
@@ -21,8 +22,10 @@ class SubscriptionMiddleware:
         user = getattr(request, "user", None)
         if user and user.is_authenticated and user.tenant_id:
             t = user.tenant
+            # expires_on None means the tenant has never paid, so it is blocked too
+            unpaid = t.expires_on is None
             expired = t.expires_on is not None and t.expires_on < datetime.date.today()
-            if t.is_suspended or expired:
+            if t.is_suspended or unpaid or expired:
                 return JsonResponse(
                     {"error": "Your subscription is unpaid or expired. Please renew to continue.",
                      "code": "subscription_required"},

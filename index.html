@@ -14,7 +14,7 @@
     <!-- ============ PUBLIC NAVBAR ============ -->
     <nav class="navbar" id="public-nav">
         <a href="#home" class="logo" data-route="home">StayCare<span>SaaS</span></a>
-        <button class="menu-toggle" id="menu-toggle" aria-label="Open menu">&#9776;</button>
+        <button class="menu-toggle" id="menu-toggle" aria-label="Open menu" aria-controls="nav-links">&#9776;</button>
         <div class="nav-links" id="nav-links">
             <a href="#home" data-route="home">Home</a>
             <a href="#features" data-route="features">Features</a>
@@ -188,6 +188,21 @@
                 </div>
             </div>
         </section>
+
+        <!-- SUBSCRIPTION REQUIRED (shown when a tenant is unpaid or expired) -->
+        <section id="page-subscription" class="page-section hidden">
+            <div class="container center">
+                <div class="card narrow">
+                    <h2>Subscription Required</h2>
+                    <p class="lead">Your hotel account is waiting for payment or has expired. Pay PKR 6,000 for one month to unlock your dashboard.</p>
+                    <p class="muted">Pay online with JazzCash, EasyPaisa or card, or send a bank transfer. Bank transfers are activated after our team approves them.</p>
+                    <div class="hero-btns" style="margin-top:1.5rem">
+                        <button class="btn btn-primary" data-route="contact">Contact Billing</button>
+                        <button class="btn btn-outline" data-route="login">Back to Login</button>
+                    </div>
+                </div>
+            </div>
+        </section>
     </main>
 
     <!-- ============ APP SHELL (after login) ============ -->
@@ -195,14 +210,17 @@
         <aside class="sidebar" id="sidebar">
             <div class="logo side-logo">StayCare<span>SaaS</span></div>
             <p class="side-user" id="side-user"></p>
-            <nav id="side-menu"></nav>
+            <nav id="side-menu" aria-label="Main menu"></nav>
             <button class="btn btn-outline btn-block side-logout" id="logout-btn">Logout</button>
         </aside>
         <main class="app-main" id="app-main"></main>
     </div>
 
+    <!-- Print-only bill area (hidden on screen, shown when printing) -->
+    <div id="print-area" class="panel" aria-hidden="true"></div>
+
     <!-- ============ GENERIC MODAL (CRUD forms) ============ -->
-    <div id="modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div id="modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
         <div class="modal-box">
             <div class="modal-header">
                 <h2 id="modal-title">Form</h2>
@@ -218,8 +236,8 @@
         </div>
     </div>
 
-    <!-- ============ TOAST ============ -->
-    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+    <!-- ============ TOAST (live region for screen readers) ============ -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite" aria-atomic="true"></div>
 
     <footer class="footer" id="site-footer">
         <div class="logo">StayCare<span>SaaS</span></div>

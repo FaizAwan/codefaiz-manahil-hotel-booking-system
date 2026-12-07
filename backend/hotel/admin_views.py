@@ -14,7 +14,8 @@ from .permissions import api_login_required
 def tenants(request):
     rows = [{"id": t.id, "name": t.name, "email": t.email, "plan": t.plan,
              "expires": t.expires_on.isoformat() if t.expires_on else "",
-             "status": "SUSPENDED" if t.is_suspended else "ACTIVE"} for t in Tenant.objects.all()]
+             "status": "SUSPENDED" if (t.is_suspended or t.expires_on is None) else "ACTIVE"}
+            for t in Tenant.objects.all()]
     return JsonResponse({"tenants": rows})
 
 
@@ -42,7 +43,7 @@ def subscriptions(request):
 @api_login_required(roles=["super_admin"])
 @require_http_methods(["POST"])
 def approve_subscription(request):
-    """Super admin approves a bank transfer: payment becomes PAID and tenant is renewed 30 days."""
+    """Super admin approves a bank transfer: payment becomes PAID and the tenant is renewed 30 days."""
     d = json.loads(request.body or b"{}")
     s = Subscription.objects.select_related("tenant").filter(pk=d.get("id")).first()
     if not s:

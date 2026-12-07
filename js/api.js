@@ -1,13 +1,19 @@
 /* =====================================================
    API CLIENT
    Talks to the Django JSON API (fetch + JSON, AJAX style).
-   If the backend is not running (for example in the live
-   preview), it uses a localStorage store that follows the
-   same rules, so the whole app still works.
+
+   Fallback rules:
+   - The local demo store is used ONLY when the server cannot be
+     reached (network error) or when the page is opened with ?demo.
+   - A reachable server that returns something other than JSON is an
+     error, not a reason to pretend the data is saved.
+   - 401 sends the user back to the login page.
+   - 403 with code "subscription_required" opens the Subscription page.
    ===================================================== */
 
 const API_BASE = '/api';
-const LOCAL_KEY = 'StayCareDB_V3';
+const LOCAL_KEY = 'StayCareDB_V4';
+const DEMO_MODE = new URLSearchParams(location.search).has('demo');
 
 /* ---------- Date helper ---------- */
 function isoDate(offsetDays = 0) {
@@ -30,9 +36,9 @@ function seedDB() {
             { id: 4, tenant_id: null, role: 'super_admin', name: 'Super Admin', email: 'admin@staycare.com', password: 'admin123' }
         ],
         rooms: [
-            { id: 1, tenant_id: 1, number: '101', bed_type: 'King Bed', capacity: 2, price: 4500, cleaning: 'Clean' },
-            { id: 2, tenant_id: 1, number: '102', bed_type: 'Double Beds', capacity: 4, price: 6000, cleaning: 'Dirty' },
-            { id: 3, tenant_id: 1, number: '201', bed_type: 'Single', capacity: 1, price: 2500, cleaning: 'Clean' }
+            { id: 1, tenant_id: 1, number: '101', bed_type: 'King Bed', capacity: 2, price: 4500, cleaning: 'Clean', status: 'available' },
+            { id: 2, tenant_id: 1, number: '102', bed_type: 'Double Beds', capacity: 4, price: 6000, cleaning: 'Dirty', status: 'available' },
+            { id: 3, tenant_id: 1, number: '201', bed_type: 'Single', capacity: 1, price: 2500, cleaning: 'Clean', status: 'available' }
         ],
         guests: [
             { id: 3, tenant_id: 1, name: 'Usman Guest', phone: '0300-1111111', email: 'guest@mail.com' }
@@ -81,10 +87,30 @@ function getCookie(name) {
     return m ? m[2] : null;
 }
 
+/* ---------- Error helper ---------- */
+function apiError(message, status, code) {
+    return Object.assign(new Error(message), { status, code });
+}
+
+/* ---------- Central response handling ---------- */
+function handleAuthFailure(status, data) {
+    if (status === 401) {
+        sessionStorage.removeItem('staycare_user');
+        // Send the user back to the login page (hash route, stays inside the sub-folder)
+        if (!location.hash.startsWith('#login')) location.hash = '#login';
+        if (typeof window.__showLoginPage === 'function') window.__showLoginPage();
+    }
+    if (status === 403 && data && data.code === 'subscription_required') {
+        if (typeof window.__showSubscriptionPage === 'function') window.__showSubscriptionPage();
+    }
+}
+
 /* ---------- Public API used by the app ---------- */
 const API = {
-    /** Send a JSON request. Falls back to the local store when the backend is unreachable. */
+    /** Send a JSON request to the server. Uses the local demo store only if the server is unreachable or ?demo is set. */
     async request(method, path, body) {
+        if (DEMO_MODE) return localHandle(method, path, body);
+
         let res;
         try {
             res = await fetch(API_BASE + path, {
@@ -94,12 +120,20 @@ const API = {
                 body: body ? JSON.stringify(body) : undefined
             });
         } catch (networkErr) {
-            return localHandle(method, path, body);   // no server reachable
+            // Server not reachable at all: fall back to the local demo store
+            return localHandle(method, path, body);
         }
-        const isJson = (res.headers.get('content-type') || '').includes('json');
-        if (!isJson) return localHandle(method, path, body);  // static host: no API here
+
+        const contentType = res.headers.get('content-type') || '';
+        if (!contentType.includes('application/json')) {
+            // A server answered but not with JSON. Do NOT pretend the save worked.
+            throw apiError('The server returned an unexpected response. Please try again later.', res.status);
+        }
         const data = await res.json();
-        if (!res.ok) throw Object.assign(new Error(data.error || 'Request failed'), { status: res.status });
+        if (!res.ok) {
+            handleAuthFailure(res.status, data);
+            throw apiError(data.error || 'Request failed', res.status, data.code);
+        }
         return data;
     }
 };
@@ -111,7 +145,7 @@ function localHandle(method, path, body = {}) {
     const tid = session ? session.tenant_id : null;
     const [, res, id] = path.match(/^\/([a-z_]+)\/?(\d+)?/) || [];
     const numId = id ? Number(id) : null;
-    const notFound = () => Object.assign(new Error('Not found'), { status: 404 });
+    const notFound = () => apiError('Not found', 404);
     // Tenant rows are only ever visible to a logged-in user that belongs to a tenant
     const scoped = arr => arr.filter(r => r.tenant_id === tid);
 
@@ -119,12 +153,12 @@ function localHandle(method, path, body = {}) {
     if (path === '/auth/login/' && method === 'POST') {
         const u = db.users.find(x => x.email === body.email && x.password === body.password &&
             (body.role === 'super_admin' ? x.role === 'super_admin' : x.role === body.role));
-        if (!u) throw Object.assign(new Error('Wrong email, password or role.'), { status: 401 });
+        if (!u) throw apiError('Wrong email, password or role.', 401);
         if (u.role !== 'super_admin') {
             const t = db.tenants.find(t => t.id === u.tenant_id);
-            // Check the subscription BEFORE role matters: unpaid or expired tenants are blocked
-            if (!t || t.status !== 'ACTIVE' || t.expires < isoDate(0)) {
-                throw Object.assign(new Error('Your subscription is unpaid or expired. Please renew.'), { status: 403 });
+            // Unpaid (no expiry) or expired or suspended tenants are blocked
+            if (!t || t.status !== 'ACTIVE' || !t.expires || t.expires < isoDate(0)) {
+                throw apiError('Your subscription is unpaid or expired. Please renew.', 403, 'subscription_required');
             }
         }
         const user = { id: u.id, name: u.name, role: u.role, tenant_id: u.tenant_id, email: u.email };
@@ -132,10 +166,10 @@ function localHandle(method, path, body = {}) {
         return { user };
     }
     if (path === '/auth/signup/' && method === 'POST') {
-        if (db.users.some(u => u.email === body.email)) throw Object.assign(new Error('Email already registered.'), { status: 400 });
+        if (db.users.some(u => u.email === body.email)) throw apiError('Email already registered.', 400);
         const pay = body.pay_method || 'card';
-        // Online methods stay PENDING until a verified gateway callback; bank waits for approval.
-        const t = { id: nid(db), name: body.hotel, email: body.email, plan: 'Pro', status: 'SUSPENDED', expires: isoDate(0), pay_method: pay };
+        // Unpaid until a verified gateway callback or super admin approval
+        const t = { id: nid(db), name: body.hotel, email: body.email, plan: 'Pro', status: 'SUSPENDED', expires: null, pay_method: pay };
         db.tenants.push(t);
         db.users.push({ id: nid(db), tenant_id: t.id, role: 'receptionist', name: body.hotel + ' Reception', email: body.email, password: body.password });
         db.subscriptions.push({ id: nid(db), tenant_id: t.id, amount: 6000, method: pay, status: 'PENDING', period: isoDate(0).slice(0, 7) });
@@ -150,11 +184,11 @@ function localHandle(method, path, body = {}) {
     }
 
     /* Everything below needs a logged-in session */
-    if (!session) throw Object.assign(new Error('Please login first.'), { status: 401 });
+    if (!session) throw apiError('Please login first.', 401);
 
     /* Super admin */
     if (path.startsWith('/admin/')) {
-        if (session.role !== 'super_admin') throw Object.assign(new Error('Forbidden'), { status: 403 });
+        if (session.role !== 'super_admin') throw apiError('Forbidden', 403);
         if (path === '/admin/tenants/' && method === 'GET') return { tenants: db.tenants };
         if (path === '/admin/subscriptions/' && method === 'GET') {
             return { subscriptions: db.subscriptions.map(s => ({ ...s, tenant: (db.tenants.find(t => t.id === s.tenant_id) || {}).name })) };
@@ -180,7 +214,7 @@ function localHandle(method, path, body = {}) {
 
     /* Tenant routes: a user without a tenant must never see tenant data */
     if (tid === null || tid === undefined) {
-        throw Object.assign(new Error('This account is not linked to a hotel.'), { status: 403 });
+        throw apiError('This account is not linked to a hotel.', 403);
     }
 
     /* Tenant-scoped dashboard */
@@ -214,7 +248,7 @@ function localHandle(method, path, body = {}) {
         const row = { id: nid(db), tenant_id: tid, ...body };
         if (table === 'bookings') {
             if (!localRoomFree(db, Number(row.room_id), row.check_in, row.check_out)) {
-                throw Object.assign(new Error('This room is already booked for some of those nights.'), { status: 409 });
+                throw apiError('This room is already booked for some of those nights.', 409);
             }
             row.status = 'CONFIRMED';
         }
@@ -226,7 +260,7 @@ function localHandle(method, path, body = {}) {
         if (!row) throw notFound();
         if (table === 'bookings' && body.check_in && body.check_out &&
             !localRoomFree(db, Number(body.room_id || row.room_id), body.check_in, body.check_out, numId)) {
-            throw Object.assign(new Error('This room is already booked for some of those nights.'), { status: 409 });
+            throw apiError('This room is already booked for some of those nights.', 409);
         }
         Object.assign(row, body); saveLocal(db);
         return { ok: true, item: row, message: 'Updated successfully.' };
