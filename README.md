@@ -1,2 +1,5 @@
-# codefaiz-manahil-hotel-booking-system
-hotel booking system by Manahil Fatima
+# hotel booking system
+
+Built by **Manahil Fatima** with CodeFaiz Studio.
+
+Live website: https://smartestdeveloper.tech/manahil/hotel-booking-system/
