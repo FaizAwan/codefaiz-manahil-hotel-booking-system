@@ -4,379 +4,230 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>StayCare SaaS | Hotel Booking System</title>
-    <!-- Loading StyleX Native directly (No CSS build step, zero css files!) -->
+    <meta name="description" content="StayCare SaaS - multi-tenant hotel booking, check-in, housekeeping and billing platform.">
+    <!-- StyleX: loads the atomic CSS engine used by the stylesheet -->
     <style x-import="https://unpkg.com/stylx@0.0.1"></style>
-    <style>
-        export const base = <style>
-            :root {
-                --primary: #4f46e5;
-                --primary-hover: #4338ca;
-                --success: #10b981;
-                --danger: #ef4444;
-                --bg-light: #f8fafc;
-                --text-dark: #1e293b;
-                --text-light: #64748b;
-                --border-color: #e2e8f0;
-            }
-            * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Inter', sans-serif; }
-            body { background-color: var(--bg-light); color: var(--text-dark); }
-            .hidden { display: none !important; }
-            .page { padding-top: 80px; min-height: 100vh; }
-        </style>
-
-        export const navbar = <style>
-            .navbar {
-                position: fixed; top: 0; left: 0; width: 100%;
-                padding: 1rem 5%; background: rgba(255, 255, 255, 0.95);
-                backdrop-filter: blur(10px); z-index: 1000;
-                border-bottom: 1px solid var(--border-color);
-                display: flex; justify-content: space-between; align-items: center;
-            }
-            .logo { font-size: 1.5rem; font-weight: 800; color: var(--primary); cursor: pointer; text-decoration: none; }
-            .nav-links { display: flex; gap: 2rem; align-items: center; }
-            .nav-links a { text-decoration: none; color: var(--text-dark); font-weight: 500; transition: color 0.2s; cursor: pointer; }
-            .nav-links a:hover { color: var(--primary); }
-        </style>
-
-        export const buttons = <style>
-            .btn {
-                padding: 0.75rem 1.5rem; border-radius: 0.5rem; font-weight: 600;
-                cursor: pointer; transition: all 0.2s; border: none; text-decoration: none; display: inline-block;
-            }
-            .btn-primary { background-color: var(--primary); color: white; }
-            .btn-primary:hover { background-color: var(--primary-hover); transform: translateY(-2px); }
-            .btn-outline { background-color: transparent; color: var(--primary); border: 1.5px solid var(--primary); }
-            .btn-outline:hover { background-color: var(--primary); color: white; }
-            .btn-danger { background-color: var(--danger); color: white; }
-        </style>
-
-        export const hero = <style>
-            .hero {
-                display: flex; flex-direction: column; align-items: center; justify-content: center;
-                text-align: center; padding: 5rem 5%; background: linear-gradient(135deg, #eef2ff 0%, #f8fafc 100%);
-            }
-            .hero h1 { font-size: 3.5rem; font-weight: 800; margin-bottom: 1rem; line-height: 1.2; }
-            .hero h1 span { color: var(--primary); }
-            .hero p { font-size: 1.25rem; color: var(--text-light); max-width: 600px; margin-bottom: 2rem; }
-            .hero-btns { display: flex; gap: 1rem; flex-wrap: wrap; justify-content: center; }
-        </style>
-
-        export const layout = <style>
-            .container { max-width: 1200px; margin: 0 auto; padding: 4rem 5%; }
-            .section-title { text-align: center; font-size: 2.5rem; margin-bottom: 3rem; font-weight: 700; }
-            .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 2rem; }
-        </style>
-
-        export const cards = <style>
-            .card {
-                background: white; padding: 2rem; border-radius: 1rem;
-                border: 1px solid var(--border-color); transition: transform 0.2s;
-            }
-            .card:hover { transform: translateY(-5px); box-shadow: 0 10px 25px rgba(0,0,0,0.05); }
-            .card-icon { font-size: 2.5rem; margin-bottom: 1rem; }
-            .card h3 { font-size: 1.25rem; margin-bottom: 0.5rem; }
-            .card p { color: var(--text-light); line-height: 1.5; }
-        </style>
-
-        export const forms = <style>
-            .form-group { margin-bottom: 1rem; }
-            .form-control {
-                width: 100%; padding: 0.75rem 1rem; border: 1px solid var(--border-color);
-                border-radius: 0.5rem; font-size: 1rem;
-            }
-            .form-control:focus { outline: none; border-color: var(--primary); }
-            .form-label { display: block; margin-bottom: 0.5rem; font-weight: 500; color: var(--text-dark); }
-        </style>
-
-        export const modal = <style>
-            .modal-overlay {
-                position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-                background: rgba(0, 0, 0, 0.5); display: flex; align-items: center; justify-content: center; z-index: 2000;
-            }
-            .modal-box { background: white; padding: 2rem; border-radius: 1rem; width: 90%; max-width: 450px; }
-            .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; }
-            .close-btn { background: none; border: none; font-size: 1.5rem; cursor: pointer; color: var(--text-light); }
-        </style>
-
-        export const footer = <style>
-            .footer { background: var(--text-dark); color: white; padding: 3rem 5%; text-align: center; }
-            .footer p { opacity: 0.7; }
-        </style>
-    </style>
+    <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 
-    <style styleX="base navbar buttons hero layout cards forms modal footer"></style>
-
-    <nav class="navbar">
-        <a href="#" class="logo" id="nav-home">StayCare SaaS</a>
-        <div class="nav-links">
-            <a data-page="home">Home</a>
-            <a data-page="features">Features</a>
-            <a data-page="services">Services</a>
-            <a data-page="about">About</a>
-            <a data-page="contact">Contact</a>
-            <button class="btn btn-outline" onclick="Auth.openDashboard()">Login</button>
-            <button class="btn btn-primary" onclick="Auth.openSignup()">Sign Up</button>
+    <!-- ============ PUBLIC NAVBAR ============ -->
+    <nav class="navbar" id="public-nav">
+        <a href="#home" class="logo" data-route="home">StayCare<span>SaaS</span></a>
+        <button class="menu-toggle" id="menu-toggle" aria-label="Open menu">&#9776;</button>
+        <div class="nav-links" id="nav-links">
+            <a href="#home" data-route="home">Home</a>
+            <a href="#features" data-route="features">Features</a>
+            <a href="#services" data-route="services">Services</a>
+            <a href="#about" data-route="about">About</a>
+            <a href="#contact" data-route="contact">Contact</a>
+            <button class="btn btn-outline btn-sm" data-route="login">Login</button>
+            <button class="btn btn-primary btn-sm" data-route="signup">Sign Up</button>
         </div>
     </nav>
 
-    <div id="public-container" class="page">
+    <!-- ============ PUBLIC PAGES ============ -->
+    <main id="public-view">
+
+        <!-- HOME -->
         <section id="page-home" class="page-section">
             <div class="hero">
-                <h1>Take Your Hotel Business <span>To The Cloud</span></h1>
-                <p>Manage rooms, bookings, housekeeping, and billing without the headache. Everything your hotel needs, in one SaaS platform.</p>
+                <span class="badge">Trusted by independent hotels</span>
+                <h1>Run Your Hotel <span>From One Dashboard</span></h1>
+                <p>Rooms, online bookings, check-in and check-out, housekeeping and billing, all in one secure cloud platform built for hotels of any size.</p>
                 <div class="hero-btns">
-                    <button class="btn btn-primary" onclick="Auth.openSignup()">Start Free Trial</button>
-                    <button class="btn btn-outline" onclick="Nav.goTo('features')">See How It Works</button>
+                    <button class="btn btn-primary btn-lg" data-route="signup">Start Free Trial</button>
+                    <button class="btn btn-outline btn-lg" data-route="features">See Features</button>
                 </div>
             </div>
             <div class="container">
                 <h2 class="section-title">Why Hotels Love Us</h2>
                 <div class="grid">
-                    <div class="card"><div class="card-icon">💸</div><h3>Affordable Plan</h3><p>Just PKR 6,000/month flat rate. No hidden fees, cancel anytime.</p></div>
-                    <div class="card"><div class="card-icon">🔒</div><h3>Multi-Tenant Security</h3><p>Your hotel data is completely isolated and encrypted from other businesses.</p></div>
-                    <div class="card"><div class="card-icon">⚡</div><h3>Prevent Double-Bookings</h3><p>Our smart check-in system guarantees the same room is never assigned to two guests at once.</p></div>
+                    <div class="card"><div class="card-icon">💸</div><h3>Simple Pricing</h3><p>One flat plan of PKR 6,000 per month. No hidden fees, cancel anytime.</p></div>
+                    <div class="card"><div class="card-icon">🔒</div><h3>Private by Design</h3><p>Every hotel's data is isolated by tenant and checked on every request.</p></div>
+                    <div class="card"><div class="card-icon">⚡</div><h3>No Double Bookings</h3><p>The database itself refuses to book the same room for overlapping nights.</p></div>
                 </div>
             </div>
-            <div class="container" style="background: white; border-radius: 1.5rem; margin-top: 2rem;">
+            <div class="container">
                 <h2 class="section-title">Pricing</h2>
-                <div class="grid" style="max-width: 500px; margin: 0 auto; text-align: center;">
-                    <div class="card">
-                        <h3>Pro SaaS</h3>
-                        <p style="font-size: 2.5rem; font-weight: 800; color: var(--primary); margin: 1rem 0;">PKR <span>6,000</span></p>
-                        <p style="margin-bottom: 1rem;">Per Month</p>
-                        <p>10 Unlimited Rooms<br>Admin App<br>Housekeeping App<br>24/7 Support</p>
-                        <br>
-                        <button class="btn btn-primary" style="width: 100%;" onclick="Auth.openSignup()">Sign Up Now</button>
-                    </div>
+                <div class="pricing-card card">
+                    <h3>Pro Plan</h3>
+                    <p class="price">PKR <span>6,000</span><small> / month</small></p>
+                    <ul class="checklist">
+                        <li>Unlimited rooms</li>
+                        <li>Reception, housekeeping and guest portals</li>
+                        <li>Printable reports and bills</li>
+                        <li>JazzCash, EasyPaisa, card or bank transfer</li>
+                    </ul>
+                    <button class="btn btn-primary btn-block" data-route="signup">Sign Up Now</button>
                 </div>
             </div>
         </section>
 
+        <!-- FEATURES -->
         <section id="page-features" class="page-section hidden">
             <div class="container">
                 <h2 class="section-title">Core Features</h2>
                 <div class="grid">
-                    <div class="card"><div class="card-icon">🛏️</div><h3>Room Management</h3><p>Add Unlimited Rooms. Set bed types, max occupancy, and custom pricing.</p></div>
-                    <div class="card"><div class="card-icon">🗓️</div><h3>Online Booking</h3><p>Instant online bookings integrated with our high-performance inventory system.</p></div>
-                    <div class="card"><div class="card-icon">🛎️</div><h3>Housekeeping App</h3><p>Service tickets sent instantly to housekeeping. Status updates in real-time.</p></div>
-                    <div class="card"><div class="card-icon">📋</div><h3>Billing Engine</h3><p>Automatic billing for room charges, extras, and taxes. Supports printing.</p></div>
-                    <div class="card"><div class="card-icon">🎛️</div><h3>Super Admin</h3><p>Tenant management, plan upgrades, and one-click approval for bank transfer payments.</p></div>
-                    <div class="card"><div class="card-icon">🔐</div><h3>Role-Based Access</h3><p>Different apps for Receptionist, Housekeeping, and Admin. Strict security.</p></div>
+                    <div class="card"><div class="card-icon">🛏️</div><h3>Room Management</h3><p>Add rooms, set bed types, occupancy and nightly prices.</p></div>
+                    <div class="card"><div class="card-icon">🗓️</div><h3>Online Booking</h3><p>Guests book online. Overlapping nights are blocked automatically.</p></div>
+                    <div class="card"><div class="card-icon">🛎️</div><h3>Housekeeping</h3><p>Service tickets reach housekeeping instantly with live status.</p></div>
+                    <div class="card"><div class="card-icon">📋</div><h3>Billing</h3><p>Room charges, extras and payments combined into one printable bill.</p></div>
+                    <div class="card"><div class="card-icon">🎛️</div><h3>Super Admin</h3><p>Manage tenants, plans and approve bank transfer payments.</p></div>
+                    <div class="card"><div class="card-icon">🔐</div><h3>Role-Based Access</h3><p>Receptionist, housekeeping, guest and super admin each see only their screens.</p></div>
                 </div>
             </div>
         </section>
 
+        <!-- SERVICES -->
         <section id="page-services" class="page-section hidden">
             <div class="container">
-                <h2 class="section-title">Enterprise-Grade Tech</h2>
-                <div class="grid" style="grid-template-columns: 1fr 1fr; gap: 3rem;">
-                    <div class="card" style="background: var(--text-dark); color: white; border: none;">
-                        <h3>🛠️ Stack</h3>
-                        <p>Powered by Python Django, combined with an enterprise Postgres Database, utilizing our state-of-the-art StyleX CSS atomic engine. The result? Bulletproof stability.</p>
+                <h2 class="section-title">Services</h2>
+                <div class="grid two-col">
+                    <div class="card dark">
+                        <h3>🛠️ Technology Stack</h3>
+                        <p>Python Django backend, PostgreSQL database, AJAX (Fetch + JSON) for instant updates, and StyleX for clean styling.</p>
                     </div>
-                    <div class="card" style="background: var(--text-dark); color: white; border: none;">
-                        <h3>🔢 Multi-Tenant Architecture</h3>
-                        <p>Every request physically hits a `tenant_id` filter, ensuring we only hand over your data. Database Row-Level Security (RLS) acts as our first line of defense.</p>
+                    <div class="card dark">
+                        <h3>🏨 Multi-Tenant Architecture</h3>
+                        <p>Every table carries a tenant_id. Every request is checked so one hotel can never see another hotel's data.</p>
+                    </div>
+                    <div class="card dark">
+                        <h3>💳 Payments</h3>
+                        <p>Pay with JazzCash, EasyPaisa, debit/credit card, or bank transfer approved by our super admin.</p>
+                    </div>
+                    <div class="card dark">
+                        <h3>📊 Reports</h3>
+                        <p>Dashboards with totals and printable reports for rooms, bookings, services and payments.</p>
                     </div>
                 </div>
             </div>
         </section>
 
+        <!-- ABOUT -->
         <section id="page-about" class="page-section hidden">
-            <div class="container" style="text-align: center;">
+            <div class="container center">
                 <h2 class="section-title">About StayCare SaaS</h2>
-                <div class="card" style="max-width: 800px; margin: 0 auto; padding: 3rem;">
-                    <p style="font-size: 1.2rem; line-height: 1.8;"><br>
-                    We are a team of elite Full-Stack Engineers looking to revolutionize how local hotels operate. We see countless premium hotels struggling with massive spreadsheets and double-booked rooms. With a smart mobile web app, a robust SaaS subscription, and an affordable monthly price, we bridge the gap between legacy systems and modern hospitality.
-                    </p><br>
-                    <button class="btn btn-primary" onclick="Nav.goTo('contact')">Talk To Us</button>
+                <div class="card narrow">
+                    <p class="lead">We help local hotels move from paper registers and spreadsheets to a modern, reliable system. Our goal is a fair monthly price, strong security and software that receptionists and housekeeping staff can learn in an afternoon.</p>
+                    <button class="btn btn-primary" data-route="contact">Talk To Us</button>
                 </div>
             </div>
         </section>
 
+        <!-- CONTACT -->
         <section id="page-contact" class="page-section hidden">
             <div class="container">
                 <h2 class="section-title">Contact Us</h2>
-                <div class="card" style="max-width: 600px; margin: 0 auto;">
-                    <form id="contact-form">
+                <div class="card narrow">
+                    <form id="contact-form" novalidate>
                         <div class="form-group">
-                            <label class="form-label">Your Name</label>
-                            <input type="text" id="contact-name" class="form-control" placeholder="Enter Your Name" required>
+                            <label class="form-label" for="contact-name">Your Name</label>
+                            <input type="text" id="contact-name" class="form-control" placeholder="Enter your name" required>
                         </div>
                         <div class="form-group">
-                            <label class="form-label">Email Address</label>
+                            <label class="form-label" for="contact-email">Email Address</label>
                             <input type="email" id="contact-email" class="form-control" placeholder="you@example.com" required>
                         </div>
                         <div class="form-group">
-                            <label class="form-label">Subject</label>
+                            <label class="form-label" for="contact-subject">Subject</label>
                             <select id="contact-subject" class="form-control">
-                                <option value="">Select a Subject</option>
                                 <option value="trial">Free Trial</option>
                                 <option value="pricing">Pricing Details</option>
-                                <option value="tech">Technical Support</option>
+                                <option value="support">Technical Support</option>
                             </select>
                         </div>
                         <div class="form-group">
-                            <label class="form-label">Message</label>
-                            <textarea id="contact-msg" class="form-control" rows="4" placeholder="Hi, I'd like to know more about..." required></textarea>
+                            <label class="form-label" for="contact-msg">Message</label>
+                            <textarea id="contact-msg" class="form-control" rows="4" placeholder="Tell us about your hotel..." required></textarea>
                         </div>
-                        <button type="submit" class="btn btn-primary" style="width: 100%;">Send Message</button>
+                        <button type="submit" class="btn btn-primary btn-block">Send Message</button>
                     </form>
                 </div>
             </div>
         </section>
+
+        <!-- AUTH: LOGIN / SIGNUP -->
+        <section id="page-login" class="page-section hidden">
+            <div class="container">
+                <div class="card auth-card">
+                    <h2 id="auth-title">Login</h2>
+                    <p class="muted" id="auth-subtitle">Sign in to your hotel account</p>
+                    <form id="auth-form" novalidate>
+                        <div class="form-group hidden" id="field-hotel">
+                            <label class="form-label" for="auth-hotel">Hotel Name</label>
+                            <input type="text" id="auth-hotel" class="form-control" placeholder="e.g. The Grand Plaza">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="auth-email">Email</label>
+                            <input type="email" id="auth-email" class="form-control" placeholder="you@hotel.com" required>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="auth-password">Password</label>
+                            <input type="password" id="auth-password" class="form-control" placeholder="At least 6 characters" required>
+                        </div>
+                        <div class="form-group hidden" id="field-role">
+                            <label class="form-label" for="auth-role">Login As</label>
+                            <select id="auth-role" class="form-control">
+                                <option value="receptionist">Receptionist</option>
+                                <option value="housekeeping">Housekeeping</option>
+                                <option value="guest">Guest</option>
+                                <option value="super_admin">Super Admin</option>
+                            </select>
+                        </div>
+                        <button type="submit" class="btn btn-primary btn-block" id="auth-submit">Login</button>
+                    </form>
+                    <p class="switch-text" id="auth-switch"></p>
+                    <div class="demo-box">
+                        <strong>Demo accounts</strong><br>
+                        Receptionist: reception@grandplaza.com / 123456<br>
+                        Housekeeping: hk@grandplaza.com / 123456<br>
+                        Guest: guest@mail.com / 123456<br>
+                        Super Admin: admin@staycare.com / admin123
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- ============ APP SHELL (after login) ============ -->
+    <div id="app-shell" class="hidden">
+        <aside class="sidebar" id="sidebar">
+            <div class="logo side-logo">StayCare<span>SaaS</span></div>
+            <p class="side-user" id="side-user"></p>
+            <nav id="side-menu"></nav>
+            <button class="btn btn-outline btn-block side-logout" id="logout-btn">Logout</button>
+        </aside>
+        <main class="app-main" id="app-main"></main>
     </div>
 
-    <!-- MODAL: Dashboard Simulation (Logged in User) -->
-    <div id="dashboard-container" class="hidden"></div>
-
-    <!-- MODAL: Login/Signup -->
-    <div id="auth-modal" class="modal-overlay hidden">
+    <!-- ============ GENERIC MODAL (CRUD forms) ============ -->
+    <div id="modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
         <div class="modal-box">
             <div class="modal-header">
-                <h2 id="auth-title">Welcome Back</h2>
-                <button class="close-btn" onclick="Auth.closeModal()">&times;</button>
+                <h2 id="modal-title">Form</h2>
+                <button class="close-btn" id="modal-close" aria-label="Close">&times;</button>
             </div>
-            <form id="auth-form">
-                <div class="form-group">
-                    <label class="form-label" id="auth-tenant-label" style="display: none;">Hotel / Tenant Name</label>
-                    <input type="text" id="auth-tenant" class="form-control" placeholder="e.g., The Grand Plaza" style="display: none;">
+            <form id="modal-form" novalidate>
+                <div id="modal-fields"></div>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-outline" id="modal-cancel">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="modal-save">Save</button>
                 </div>
-                <div class="form-group">
-                    <label class="form-label">Admin Email</label>
-                    <input type="email" id="auth-email" class="form-control" placeholder="admin@hotel.com" required>
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Password</label>
-                    <input type="password" id="auth-password" class="form-control" placeholder="••••••••" required>
-                </div>
-                <button type="submit" class="btn btn-primary" style="width: 100%;" id="auth-submit-btn">Login</button>
             </form>
-            <p style="margin-top: 1rem; text-align: center; font-size: 0.9rem;" class="hidden" id="bank-pay-msg" style="color: var(--success);">Validating bank transfer...</p>
         </div>
     </div>
 
-    <!-- MODAL: Add / Edit Data Simulation -->
-    <div id="data-modal" class="modal-overlay hidden">
-        <div class="modal-box">
-            <div class="modal-header">
-                <h2 id="data-modal-title">Add New Item</h2>
-                <button class="close-btn" onclick="DataMgr.closeModal()">&times;</button>
-            </div>
-            <div id="data-modal-content">
-                <!-- 1. SIMULATE ADD Room -->
-                <div id="data-room" class="hidden">
-                    <div class="form-group"><label class="form-label">Room Number</label><input id="new-room-number" class="form-control" placeholder="e.g., 101"></div>
-                    <div class="form-group"><label class="form-label">Bed Type</label>
-                        <select id="new-room-bed" class="form-control">
-                            <option>King Bed</option>
-                            <option>Double Beds</option>
-                            <option style="display: none;">Loading...</option>
-                        </select>
-                    </div>
-                    <div class="form-group"><label class="form-label">Price Per Night (PKR)</label><input type="number" id="new-room-price" class="form-control" placeholder="4500"></div>
-                    <button class="btn btn-primary" style="width: 100%;" onclick="DataMgr.saveRoom()">Create Room</button>
-                </div>
-                <!-- 2. SIMULATE ADD Guest -->
-                <div id="data-guest" class="hidden">
-                    <div class="form-group"><label class="form-label">Guest Full Name</label><input id="new-guest-name" class="form-control" required></div>
-                    <div class="form-group"><label class="form-label">Phone Number</label><input id="new-guest-phone" class="form-control" placeholder="0300-0000000"></div>
-                    <button class="btn btn-primary" style="width: 100%;" onclick="DataMgr.saveGuest()">Create Guest</button>
-                </div>
-                <!-- 3. SIMULATE Manual Booking (Checking Double Booking Logic) -->
-                <div id="data-booking" class="hidden">
-                    <div class="form-group">
-                        <label class="form-label">Guest (Simulated List)</label>
-                        <select id="book-guest" class="form-control">
-                            <option value="">Select Guest...</option>
-                        </select>
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label">Available Room</label>
-                        <select id="book-room" class="form-control">
-                            <option value="">Available Rooms...</option>
-                        </select>
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label">Check-In Date</label>
-                        <input type="date" id="book-checkin" class="form-control" required>
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label">Check-Out Date</label>
-                        <input type="date" id="book-checkout" class="form-control" required>
-                    </div>
-                    <button class="btn btn-primary" style="width: 100%;" onclick="DataMgr.saveBooking()">Book Room</button>
-                </div>
-                <!-- 4. SIMULATE Room Service -->
-                <div id="data-service" class="hidden">
-                    <div class="form-group"><label class="form-label">Room Number</label><input id="new-service-room" class="form-control" required></div>
-                    <div class="form-group"><label class="form-label">Service Type</label><input id="new-service-type" class="form-control" placeholder="e.g., Extra Towels" required></div>
-                    <div class="form-group"><label class="form-label">Instructions</label><textarea id="new-service-desc" class="form-control" placeholder="Guest requested two extra duvets."></textarea></div>
-                    <button class="btn btn-danger" style="width: 100%;" onclick="DataMgr.saveService()">Send To Housekeeping</button>
-                </div>
-                <!-- 5. SIMULATE Bill -->
-                <div id="data-bill" class="hidden">
-                    <div class="form-group"><label class="form-label">Room Reference</label><input id="new-bill-room" class="form-control" required></div>
-                    <div class="form-group"><label class="form-label">Description</label><input id="new-bill-desc" class="form-control" placeholder="Room Charge Day 1" required></div>
-                    <div class="form-group"><label class="form-label">Amount (PKR)</label><input type="number" id="new-bill-amount" class="form-control" placeholder="4500" required></div>
-                    <button class="btn btn-primary" style="width: 100%;" onclick="DataMgr.saveBill()">Post Bill</button>
-                </div>
-            </div>
-        </div>
-    </div>
+    <!-- ============ TOAST ============ -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-    <!-- TOAST NOTIFICATIONS -->
-    <div id="toast" class="hidden" style="position: fixed; bottom: 20px; right: 20px; background: var(--text-dark); color: white; padding: 1rem 1.5rem; border-radius: 0.5rem; font-weight: 500; z-index: 3000; box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);"></div>
-
-    <footer class="footer">
-        <div style="font-size: 1.5rem; margin-bottom: 1rem;">StayCare SaaS</div>
-        <p>© 2026 Hotel Booking Platform | All prices are local PKR</p>
+    <footer class="footer" id="site-footer">
+        <div class="logo">StayCare<span>SaaS</span></div>
+        <p>© 2026 StayCare SaaS | Hotel Booking Platform | All prices in PKR</p>
     </footer>
 
-    <script>
-        /**
-         * GLOBAL SIMULATION ENGINE
-         * This script intercepts local variables to EXACTLY mirror the behavior 
-         * a production Django + PostgreSQL API would give us. In production, 
-         * every action below replaces `localStorage` with a `fetch()` to `/api/`.
-         */
-        
-        // Persistence Setup
-        let DB = JSON.parse(localStorage.getItem('StayCareDB_V1')) || {
-            publicContacts: [],
-            tenants: [
-                { id: 1, name: "Grand Plaza Hotel", email: "admin@grandplaza.com", password: "123456", plan: "Pro", status: "ACTIVE", balance: 6000 }
-            ]
-        };
-
-        function dbCommit() { localStorage.setItem('StayCareDB_V1', JSON.stringify(DB)); }
-        function showToast(msg) {
-            const el = document.getElementById('toast');
-            el.innerText = msg; el.classList.remove('hidden');
-            setTimeout(() => el.classList.add('hidden'), 3000);
-        }
-
-        // NAVIGATION ROUTING
-        const Nav = {
-            goTo(page) {
-                document.querySelectorAll('.page-section').forEach(sec => sec.classList.add('hidden'));
-                
-                // Show specific page
-                const target = document.getElementById('page-' + page);
-                if (target) {
-                    target.classList.remove('hidden');
-                    window.scrollTo(0, 0);
-                }
-            }
-        };
-
-        document.querySelectorAll('.nav-links a[data-pagex]').forEach(a => a.onclick = () => {});
-        document.querySelectorAll('.nav-links a[data-pagex]') // Interception
-        // For easy read: document.querySelectorAll('.nav-links a[data-pagex]')
-
-        ... rest page script (window init).
-    </script>
+    <!-- Scripts: API client first, then the app -->
+    <script src="js/api.js"></script>
+    <script src="js/app.js"></script>
 </body>
 </html>
