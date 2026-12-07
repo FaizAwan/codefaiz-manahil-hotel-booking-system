@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>StayCare SaaS | Hotel Booking System</title>
     <meta name="description" content="StayCare SaaS - multi-tenant hotel booking, check-in, housekeeping and billing platform.">
-    <!-- StyleX: loads the atomic CSS engine used by the stylesheet -->
-    <style x-import="https://unpkg.com/stylx@0.0.1"></style>
+    <!-- StyleX: atomic CSS engine (loaded as a stylesheet from the CDN) -->
+    <link rel="stylesheet" href="https://unpkg.com/stylx@0.0.1/dist/stylx.css">
     <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -147,7 +147,7 @@
             </div>
         </section>
 
-        <!-- AUTH: LOGIN / SIGNUP -->
+        <!-- AUTH: LOGIN / SIGNUP (one section, mode switched by app.js) -->
         <section id="page-login" class="page-section hidden">
             <div class="container">
                 <div class="card auth-card">
@@ -166,7 +166,7 @@
                             <label class="form-label" for="auth-password">Password</label>
                             <input type="password" id="auth-password" class="form-control" placeholder="At least 6 characters" required>
                         </div>
-                        <div class="form-group hidden" id="field-role">
+                        <div class="form-group" id="field-role">
                             <label class="form-label" for="auth-role">Login As</label>
                             <select id="auth-role" class="form-control">
                                 <option value="receptionist">Receptionist</option>
